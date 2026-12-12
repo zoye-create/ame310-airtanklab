@@ -95,6 +95,9 @@ function notice(message) {
 }
 
 async function api(path, data = {}) {
+    if (typeof window !== 'undefined' && window.askStreamlit) {
+        return window.askStreamlit(path, data);
+    }
     const response = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
     const result = await response.json();
     if (!response.ok) {
