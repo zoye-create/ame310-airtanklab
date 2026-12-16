@@ -1,1650 +1,1794 @@
-// grab an element from the page
-function find(selector) {
-    return document.querySelector(selector);
-}
-const mainView = find('#view');
-const tabs = ['Assembly', 'Free play', 'Missions', 'Compare runs', 'Investigations', 'Validation'];
-const settingLabels = {
-    volume: 'Volume (m³)',
-    initial: 'Initial pressure (kPa abs)',
-    inlet: 'Inlet pressure (kPa abs)',
-    inlet_temp: 'Inlet air (K)',
-    tank_temp: 'Initial tank air (K)',
-    room: 'Room (K)',
-    efficiency: 'Efficiency',
-    flow: 'Airflow (kg/s)',
-    cooling: 'Cooling UA (W/K)',
-    duration: 'Duration (s)'
-};
-const sliderSteps = {
-    volume: .001,
-    initial: .001,
-    inlet: .001,
-    inlet_temp: .01,
-    tank_temp: .01,
-    room: .01,
-    efficiency: .01,
-    flow: .0001,
-    cooling: .1,
-    duration: 1
-};
+/* VE–01 | Meridian engineering annex. All stations share one mounted surface.
+   Main owns page routing. Playback is bounded by the bench sample interval. */
+(() => {
+  'use strict';
+  const pages = {
+    professor: 'Air lab tour',
+    assembly: 'Assembly',
+    studies: 'Mission data',
+    investigations: 'Air studies',
+    validation: 'Validation',
+    facility: 'Research stations',
+  };
+  const colors = ['#8bedda', '#ffbd7d', '#b2caff'];
+  const dashes = ['none', '10 5', '2 4'];
+  const trace = (i) => `stroke="${colors[i]}" stroke-dasharray="${dashes[i]}"`;
+  const icons = {
+    professor: 'M2 8 12 3 22 8 12 13ZM6 10v6l6 3 6-3v-6M22 8v8',
+    assembly: 'M2 6h6v12H2zM16 6h6v12h-6zM8 10h8M8 14h8M5 3v3m14-3v3M5 18v3m14-3v3',
+    studies:'M2 18h20M4 15l5-7 5 4 6-8M15 4h5v5',
+    investigations: 'M3 3v17h19M5 15l5-7 4 4 7-9',
+    validation: 'M6 3H3v18h3M18 3h3v18h-3M6 12l4 4 8-9',
+    facility: 'M7 3h10m-7 0v7l-7 10h18l-7-10V3M7 15h10',
+  };
+  const icon = (id) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="${icons[id]}"/></svg>`;
+  const escape = (v) =>
+    String(v).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const fmt = (v, n = 2) =>
+    !Number.isFinite(v)
+      ? '—'
+      : v !== 0 && (Math.abs(v) < 10 ** -n || Math.abs(v) > 1e6)
+        ? v.toExponential(2)
+        : v.toLocaleString('en-US', { maximumFractionDigits: n, useGrouping: false });
+  const num = (v) => fmt(v, 5);
+  const btn = (txt, act, cls = '', attrs = '') =>
+    `<button type="button" data-l="${act}" class="${cls}" ${attrs}>${txt}</button>`;
+  const kicker = (txt) => `<div class="vl-kicker">${txt}</div>`;
+  const table = (head, rows) =>
+    `<div class="vl-scroll"><table><thead><tr>${head.map((s) => '<th>' + s + '</th>').join('')}</tr></thead><tbody>${rows.map((row) => '<tr>' + row.map((s) => '<td>' + s + '</td>').join('') + '</tr>').join('')}</tbody></table></div>`;
+  const stats = (pairs) =>
+    `<div class="vl-stats">${pairs.map(([a, b, c = '']) => `<div><small>${a}</small><b>${b}</b> <span>${c}</span></div>`).join('')}</div>`;
+  const swatch = (i) => `<svg class="vl-trace" viewBox="0 0 36 8" aria-hidden="true"><path d="M0 4H36" ${trace(i)} stroke-width="2"/></svg>`;
+  const tag = (pass, text = pass ? 'Pass' : 'Review') =>
+    `<span class="vl-tag ${pass ? '' : 'vl-warn'}">${text}</span>`;
+  const svg = (w, h, body, alt) =>
+    `<svg role="img" aria-label="${escape(alt)}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+  function csv(file, rows) {
+    const contents = rows
+      .map((row) => row.map((s) => '"' + String(s ?? '').replace(/"/g, '""') + '"').join(','))
+      .join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + contents], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'VECTOR_' + file + '.csv';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
 
-function choices(missionInfo) {
-    if (missionInfo) {
-        return Object.keys(missionInfo[7]);
-    } else {
-        return knobs;
+  // One coordinate mapping for sweep histories and cycle diagrams.
+  function graph(lines, xLabel, yLabel, opts = {}) {
+    const all = lines.flat(),
+      xx = all.map((p) => p[0]),
+      yy = all.map((p) => p[1]);
+    const compact = window.innerWidth < 670;
+    const left = compact ? 100 : 92,
+      right = compact ? 507 : 802,
+      top = 26,
+      bottom = 240;
+    let a = Math.min(...xx),
+      b = Math.max(...xx),
+      c = Math.min(...yy),
+      d = Math.max(...yy);
+    if (b - a < 1e-10) {
+      a -= 0.05;
+      b += 0.05;
     }
-}
-
-function bounds(settingName) {
-    const mission = currentRun.mission;
-    if (mission && mission[7][settingName]) {
-        return mission[7][settingName];
-    }
-    return labSettings.limits[settingName];
-}
-
-const live = ['flow', 'cooling'];
-const knobs = ['flow', 'cooling', 'efficiency'];
-let labSettings;
-let currentTab = 0;
-let selected = null;
-let placed = new Set();
-let forward = true;
-let missionIndex = 0;
-let currentRun = null;
-let runRequest = 0;
-let savedRuns = [];
-let studyResults = null;
-let checks = null;
-let studyName = 'flow';
-let selection = [0, 1];
-
-try {
-    savedRuns = JSON.parse(localStorage.getItem('airtank-runs-v1') || '[]')
-} catch {
-}
-// shuffle the five parts before showing the tray
-const bench = [];
-for (let partIndex = 0; partIndex < parts.length; partIndex++) {
-    bench.push(partIndex);
-}
-for (let partIndex = bench.length - 1; partIndex > 0; partIndex--) {
-    const swapIndex = Math.floor(Math.random() * (partIndex + 1));
-    const piece = bench[partIndex];
-    bench[partIndex] = bench[swapIndex];
-    bench[swapIndex] = piece;
-}
-let isInOrder = true;
-for (let partIndex = 0; partIndex < bench.length; partIndex++) {
-    if (bench[partIndex] !== partIndex) {
-        isInOrder = false;
-        break;
-    }
-}
-if (isInOrder) {
-    bench.reverse();
-}
-
-function notice(message) {
-    find('#alert').textContent = message;
-    find('#alert').hidden = false;
-    clearTimeout(notice.timer);
-    notice.timer = setTimeout(() => find('#alert').hidden = true, 5000)
-}
-
-async function api(path, data = {}) {
-    if (typeof window !== 'undefined' && window.askStreamlit) {
-        return window.askStreamlit(path, data);
-    }
-    const response = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-    const result = await response.json();
-    if (!response.ok) {
-        throw Error(result.error || 'Simulation request failed.');
-    }
-    return result;
-}
-
-function title(text, right = '') {
-    return '<div class="head"><div><h1>' + text + '</h1></div>' + right + '</div>'
-}
-
-function button(id, label, primary = false) {
-    return '<button id="' + id + '" class="' + (primary ? 'primary': '') + '">' + label + '</button>'
-}
-
-function ready() {
-    return placed.size === 5 && forward
-}
-let sessions = {};
-
-function pauseRun(runInfo, message = 'Paused.') {
-    if (!runInfo?.play) {
-        return false;
-    }
-    runInfo.play = false;
-    runRequest++;
-    runInfo.msg = message;
-    return true;
-}
-// show the pit call before starting a run
-function openTab(itemIndex, briefed = false) {
-    if (ready() && (itemIndex === 1 || itemIndex === 2) && !briefed) {
-        if (pauseRun(currentRun)) {
-            refresh();
-        }
-        brief(itemIndex, missionIndex,() => openTab(itemIndex, true));
-        return;
-    }
-    if (currentRun) {
-        pauseRun(currentRun);
-        sessions[currentTab] = currentRun
-    }
-    stopBench();
-    currentTab = itemIndex;
-    currentRun = null;
-    visual = null;
-    // only mark the tab that's open
-    const buttons = document.querySelectorAll('nav button');
-    for (let buttonIndex = 0; buttonIndex < buttons.length; buttonIndex++) {
-        const isOpen = itemIndex === buttonIndex;
-        buttons[buttonIndex].classList.toggle('active', isOpen);
-        if (isOpen) {
-            buttons[buttonIndex].setAttribute('aria-current', 'page');
-        } else {
-            buttons[buttonIndex].setAttribute('aria-current', 'false');
-        }
-    }
-    if (itemIndex === 0) {
-        assembly();
-        return
-    }
-    if (!ready()) {
-        mainView.innerHTML = title(tabs[itemIndex]) + '<div class="panel"><h2>Connect the fill circuit first</h2><p>Install all five components and verify the check valve direction.</p><div class="actions">' +
-            button('back', 'Open assembly', true) + '</div></div>';
-        find('#back').onclick = () => openTab(0);
-        return;
-    }
-    if (itemIndex === 1 || itemIndex === 2) {
-        currentRun = sessions[itemIndex] || newRun();
-        sim();
-        return
-    }
-    if (itemIndex === 3) {
-        compare();
-    }
-    if (itemIndex === 4) {
-        studies();
-    }
-    if (itemIndex === 5) {
-        validation();
-    }
-}
-// keep the test fill separate so it doesn't change the mission
-let benchTrace = false, benchActive = false, benchState = null, benchRow = null, benchTime = 0, benchRequest = 0;
-let valveOpen = false;
-
-// ignore old replies after switching tabs or resetting
-function stopBench() {
-    benchActive = false;
-    valveOpen = false;
-    benchRequest++
-}
-
-function clearBench() {
-    stopBench();
-    benchState = null;
-    benchRow = null;
-    benchTime = 0
-}
-
-function benchDisplay() {
-    const settings = labSettings.defaults;
-    const row = benchRow || { p: settings.initial, T: settings.tank_temp, m: 1000 * settings.initial * settings.volume / (287 * settings.tank_temp), heat: 0 };
-    // stop the dots at the first missing or backwards part
-    let pathEnd = 466;
-    let pathText = 'Path reaches the receiver. ';
-    if (!placed.has(1)) {
-        pathEnd = partPositions[1];
-        pathText = 'Path ends at the empty check-valve port.';
-    } else if (!forward) {
-        pathEnd = partPositions[1] + 60;
-        pathText = 'Check valve blocks the path.';
-    } else if (!placed.has(2)) {
-        pathEnd = partPositions[2];
-        pathText = 'Path ends at the empty receiver port.';
-    } else if (placed.has(3)) {
-        pathText += 'The service valve is closed.';
-    } else {
-        pathText += 'Install the outlet shutoff before testing.';
-    }
-    const tracing = benchTrace && placed.has(0);
-    const done = row.p >= 200;
-    const valve = find('#outlet');
-    valve.disabled = !ready();
-    valve.textContent = valveOpen ? 'Close shutoff valve': 'Open shutoff valve';
-    valve.setAttribute('aria-pressed', String(valveOpen));
-    const inspectorValve = find('#inspectorValve');
-    if (inspectorValve) {
-        inspectorValve.textContent = valve.textContent;
-        inspectorValve.setAttribute('aria-pressed', String(valveOpen));
-    }
-    find('.benchscene').classList.toggle('venting', valveOpen);
-    const label = document.querySelector('.benchscene .valvelabel');
-    if (label) {
-        label.textContent = valveOpen ? 'Open ball bore': 'Closed ball bore';
-    }
-    const port = document.querySelector('[data-slot="3"] .portuse');
-    if (port) {
-        port.textContent = valveOpen ? 'Open to hose': 'Closed during fill';
-    }
-    find('#benchtest').disabled = !ready() || valveOpen;
-    let testLabel = 'Test fill to 200 kPa';
-    if (benchActive) {
-        testLabel = 'Pause test fill';
-    } else if (done) {
-        testLabel = 'Repeat test fill';
-    } else if (benchState) {
-        testLabel = 'Resume test fill';
-    }
-    find('#benchtest').textContent = testLabel;
-    find('#trace').textContent = tracing ? 'Stop tracing': 'Trace air path';
-
-    // show what's happening first, then the readings for the parts in place
-    let status = 'Compressor off';
-    if (valveOpen) {
-        const gramsPerSecond = (row.outflow || 0) * 1000;
-        status = 'Valve open · hose outlet ' + gramsPerSecond.toFixed(2) + ' g/s';
-    } else if (tracing) {
-        status = 'Path preview · ' + pathText;
-    } else if (benchActive) {
-        status = 'Charging receiver';
-    } else if (done) {
-        status = 'Test complete';
-    } else if (benchState) {
-        status = 'Test paused';
-    }
-    if (placed.has(2)) {
-        status += '  |  ' + row.p.toFixed(1) + ' kPa abs · ' + row.T.toFixed(1) +
-            ' K · ' + row.m.toFixed(3) + ' kg';
-    }
-    if (benchState) {
-        status += '  |  ' + benchTime.toFixed(1) + ' s';
-    }
-    find('#benchread').textContent = status;
-    const energy = find('#benchpower');
-    energy.hidden = !benchState;
-    if (benchState) {
-        if (valveOpen || row.outflow !== undefined) {
-            energy.textContent = 'Discharge test · Compressor off · Outlet to room ' + settings.inlet.toFixed(1) +
-                ' kPa abs · Energy balance residual ' + row.residual.toExponential(2) + ' J';
-        }
-        else {
-            energy.textContent = 'Latest fill step · Suction ' + settings.inlet.toFixed(1) + ' kPa abs / ' +
-                settings.inlet_temp.toFixed(1) + ' K · Discharge ' + Math.max(row.p, settings.inlet).toFixed(1) +
-                ' kPa abs / ' + row.out.toFixed(1) + ' K · Shaft input ' + (row.power / 1000).toFixed(2) +
-                ' kW · Heat to room ' + (- row.heat).toFixed(0) + ' W';
-        }
-    }
-    visual = {
-        bench: true,
-        jet: valveOpen ? (row.outflow || 0): 0,
-        row,
-        p: settings,
-        running: benchActive || tracing,
-        on: benchActive || tracing,
-        emptyTank: !placed.has(2),
-        traceEnd: tracing ? pathEnd: undefined
+    const spread = d - c > 1e-10 ? d - c : Math.max(Math.abs(c) * 0.1, 1e-8);
+    c -= spread * 0.08;
+    d += spread * 0.08;
+    const X = (x) => left + ((x - a) * (right - left)) / (b - a),
+      Y = (y) => bottom - ((y - c) * (bottom - top)) / (d - c);
+    const tick = (v, r) => {
+      if (Math.abs(v) < r * 1e-10) return '0';
+      const label = fmt(v, Math.max(1, 2 - Math.floor(Math.log10(r))));
+      return label.length > 8 ? v.toExponential(1) : label;
     };
-}
-
-// let air out a little at a time while the valve is open
-async function toggleOutlet() {
-    if (!ready()) {
-        return;
+    let g = `<g class="vl-axes"><text x="${left}" y="15">${escape(yLabel)}</text><text x="${right}" y="285" text-anchor="end">${escape(xLabel)}</text>`;
+    const divisions = compact ? 4 : 5;
+    for (let i = 0; i <= divisions; i++) {
+      const x = a + ((b - a) * i) / divisions,
+        y = c + ((d - c) * i) / divisions;
+      g += `<path d="M${X(x)} ${top}V${bottom}M${left} ${Y(y)}H${right}"/><text text-anchor="end" x="${left - 10}" y="${Y(y) + 5}">${tick(y, d - c)}</text><text text-anchor="middle" x="${X(x)}" y="262">${tick(x, b - a)}</text>`;
+      if (i < divisions) for (let j = 1; j < 5; j++) {
+        const fraction = (i + j / 5) / divisions;
+        g += `<path class="vl-ticks" d="M${X(a + (b - a) * fraction)} ${bottom}v4M${left} ${Y(c + (d - c) * fraction)}h-4"/>`;
+      }
     }
-    const opening = !valveOpen;
-    stopBench();
-    valveOpen = opening;
-    benchTrace = false;
-    if (benchRow) {
-        benchRow.outflow = 0;
-    }
-    benchDisplay();
-    if (!opening) {
-        return;
-    }
-    const id = benchRequest, settings = labSettings.defaults;
-    try {
-        if (!benchState) {
-            const start = await api('start', { p: settings });
-            if (id !== benchRequest) {
-                return;
-            }
-            benchState = start.state;
-            benchRow = start.row;
-        }
-        while (valveOpen && id === benchRequest) {
-            const next = await api('discharge', { p: settings, state: benchState, seconds: .5, target: 0 });
-            if (id !== benchRequest) {
-                return;
-            }
-            benchState = next.state;
-            benchRow = next.row;
-            benchTime += benchRow.t;
-            benchDisplay();
-            if (benchRow.outflow < 1e-7 && Math.abs(benchRow.T - settings.room) < .02) {
-                break;
-            }
-            await new Promise(resolve => setTimeout(resolve, 100));
-        }
-    } catch (error) {
-        if (id === benchRequest) {
-            stopBench();
-            benchDisplay();
-            notice(error.message)
-        }
-    }
-}
-
-// stop the bench test at the same pressure each time
-async function benchFill() {
-    if (benchActive) {
-        stopBench();
-        benchDisplay();
-        return
-    }
-    if (!ready()) {
-        return;
-    }
-    if (benchRow?.p >= 200) {
-        clearBench();
-    }
-    const id = ++benchRequest, settings = labSettings.defaults;
-    benchActive = true;
-    benchTrace = false;
-    benchDisplay();
-    try {
-        if (!benchState) {
-            const init = await api('start', { p: settings });
-            if (id !== benchRequest) {
-                return;
-            }
-            benchState = init.state;
-            benchRow = init.row;
-        }
-        while (benchActive && id === benchRequest) {
-            const next = await api('step', { p: settings, state: benchState, seconds: 1, target: 200 });
-            if (id !== benchRequest) {
-                return;
-            }
-            benchState = next.state;
-            benchRow = next.rows.at(-1);
-            benchTime += benchRow.t;
-            if (benchRow.p >= 200) {
-                benchActive = false;
-            }
-            benchDisplay();
-            if (benchActive) {
-                await new Promise(resolve => setTimeout(resolve, 100));
-            }
-        }
-    } catch (error) {
-        if (id === benchRequest) {
-            stopBench();
-            benchDisplay();
-            notice(error.message)
-        }
-    }
-}
-
-// let the parts be dragged or clicked into place
-function assembly(message = '') {
-    mainView.innerHTML = title('System assembly', '<span class="tag">' + placed.size + ' / 5 INSTALLED</span>') +
-        '<section class="scene benchscene"><div class="bar"><h2>Charging circuit</h2><span class="legend">Blue N₂ · amber O₂</span></div>' +
-        drawCircuit(true) +
-        '<div class="benchread" id="benchread"></div><div id="benchpower" class="benchpower"></div></section><div class="tech benchtools"><section class="bay"><h2>Parts tray</h2><p>Drag a part onto its port above, or select it and click a port.</p><div class="tray">' +
-        bench.filter(itemIndex => !placed.has(itemIndex)).map(itemIndex => '<button draggable="true" data-part="' +
-        itemIndex + '" class="part ' + (selected === itemIndex ? 'selected': '') + '">' + icon(itemIndex) +
-        parts[itemIndex][0] + '</button>').join('') +
-        '</div><div class="actions">' + button('trace', 'Trace air path') + button('benchtest', 'Start test fill', true) +
-        button('outlet', 'Open shutoff valve') + '</div><div class="note" role="status">' + (message || (ready() ? 'Circuit connected. Test the receiver or open a simulation.': 'Install the compressor, then trace the path toward the receiver.')) +
-        '</div>' +
-        (ready() ? '<div class="actions">' + button('tofree', 'Free play') + button('tomission', 'Missions') +
-        '</div>': '') + '</section><aside class="panel inspect" id="inspect"></aside></div>';
-    find('#trace').disabled = !placed.has(0);
-    find('#trace').onclick = () => {
-        stopBench();
-        benchTrace = !benchTrace;
-        benchDisplay()
-    };
-    find('#benchtest').onclick = benchFill;
-    find('#outlet').onclick = toggleOutlet;
-    benchDisplay();
-    function info(itemIndex) {
-        const box = find('#inspect');
-        if (itemIndex === null) {
-            box.innerHTML = '<div class="eyebrow">COMPONENT INSPECTOR</div><h2>Select a component</h2><p>Inspect its ports, thermodynamic role and governing equation.</p>';
-            return
-        }
-        const settings = parts[itemIndex];
-        let description;
-        if (itemIndex === 3) {
-            description = 'Close the ball valve to fill the receiver. Open it to stop the compressor and discharge the receiver through the hose.';
-        } else {
-            if (itemIndex === 4) {
-                description = 'The hose carries receiver air to the room when the service valve opens. Outlet flow decreases as the pressure difference falls.';
-            } else {
-                description = settings[2];
-            }
-        }
-        let equation;
-        if (itemIndex === 3 || itemIndex === 4) {
-            equation = 'During discharge: dm/dt = −ṁout';
-        } else {
-            equation = settings[3];
-        }
-        box.innerHTML = '<h2>' + settings[0] + '</h2><p>' + settings[1] + '</p><p>' + description + '</p><p class="eq">' +
-            equation + '</p>' + (itemIndex === 1 ? button('flip', forward ? 'Direction → · flip': 'Direction ← · flip'): '') +
-            (itemIndex === 3 && ready() ? button('inspectorValve', valveOpen ? 'Close shutoff valve': 'Open shutoff valve'): '') +
-            (placed.has(itemIndex) ? button('removePart', 'Return to tray'): '');
-        if (find('#inspectorValve')) {
-            find('#inspectorValve').onclick = toggleOutlet;
-        }
-        if (find('#removePart')) {
-            find('#removePart').onclick = () => {
-                clearBench();
-                placed.delete(itemIndex);
-                if (itemIndex === 0) {
-                    benchTrace = false;
-                }
-                assembly(settings[0] + ' returned to the tray. Test fill reset.')
-            };
-        }
-        if (find('#flip')) {
-            find('#flip').onclick = () => {
-                clearBench();
-                forward = !forward;
-                assembly(forward ? "Arrow points toward the receiver.": "Reverse flow blocked at the check valve. Inspect the arrow and flip the valve.")
-            };
-        }
-    }
-    info(selected);
-    function select(itemIndex) {
-        selected = itemIndex;
-        document.querySelectorAll('.part').forEach(element => element.classList.toggle('selected', + element.dataset.part === itemIndex));
-        info(itemIndex)
-    }
-    function put(itemIndex) {
-        if (placed.has(itemIndex)) {
-            select(itemIndex);
-            return
-        }
-        if (selected === null) {
-            assembly('Select a part from the tray first.');
-            return
-        }
-        if (selected !== itemIndex) {
-            assembly(parts[selected][0] + ' does not serve this port. Check its function in the inspector.');
-            return
-        }
-        clearBench();
-        placed.add(itemIndex);
-        if (itemIndex === 0) {
-            benchTrace = true;
-        }
-        if (itemIndex === 1 && !forward) {
-            assembly('Reverse flow blocked. Select the check valve and flip it toward the receiver.');
-            return
-        }
-        assembly(ready() ? 'Circuit verified. The service valve is closed for tank charging.': parts[itemIndex][0] +
-            ' installed.');
-    }
-    document.querySelectorAll('[data-part]').forEach(element => {
-        const itemIndex = + element.dataset.part;
-        element.onclick = () => select(itemIndex);
-        element.ondragstart = e => {
-            select(itemIndex);
-            e.dataTransfer.setData('text/plain', String(itemIndex))
-        };
+    g += '</g>';
+    lines.forEach((pts, i) => {
+      const points = pts.map(([x, y]) => X(x).toFixed(2) + ',' + Y(y).toFixed(2)).join(' ');
+      g += `<polyline class="vl-curve" ${trace(i)} points="${points}"/>`;
     });
-    document.querySelectorAll('[data-slot]').forEach(element => {
-        element.onclick = () => put(+ element.dataset.slot);
-        element.onkeydown = e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                put(+ element.dataset.slot)
-            }
-        };
-        element.ondragover = e => e.preventDefault();
-        element.ondrop = e => {
-            e.preventDefault();
-            put(+ element.dataset.slot)
-        }
+    if (opts.nodes)
+      opts.nodes.forEach(([x, y, label]) => {
+        g += `<circle cx="${X(x)}" cy="${Y(y)}" r="10" fill="#f6f6f5"/><text x="${X(x)}" y="${Y(y) + 5}" style="fill:#090a0b" text-anchor="middle">${label}</text>`;
+      });
+    if (opts.cursor)
+      g += `<g data-cursor></g><rect data-plot x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" fill="transparent" style="cursor:crosshair;touch-action:pan-y"/>`;
+    return { html: svg(right + 43, 290, g, yLabel + ' versus ' + xLabel), X, Y };
+  }
+  const fields = {
+    inlet: ['Inlet pressure', 'kPa', 70, 120, 0.001],
+    tin: ['Inlet temperature', 'K', 250, 330, 0.1],
+    flow: ['Mass flow', 'kg/s', 0.001, 0.012, 0.0001],
+    eta: ['Compressor η', 'fraction', 0.55, 1, 0.01],
+    initial: ['Initial pressure', 'kPa', 70, 800, 0.001],
+    temp: ['Initial temperature', 'K', 250, 440, 0.01],
+    volume: ['Tank volume', 'm³', 0.04, 0.3, 0.005],
+    ua: ['Wall conductance', 'W/K', 0, 40, 0.5],
+    room: ['Room temperature', 'K', 250, 330, 0.01],
+    duration: ['Test duration', 's', 10, 600, 1],
+    cooling: ['Payload cooling', 'fraction', 0, 1, 0.01],
+    alt: ['Cruise altitude', 'm', 0, 10000, 100],
+  };
+  // Copy both inputs so a sweep never changes an active aircraft or a Python reference.
+  function simulate(run, custom = {}) {
+    const c = { ...Thermo.base, ...run.c, ...custom },
+      u = { ...Thermo.controls, ...run.u };
+    const { bench = true, speed = 0, dt = 1 / 60 } = run;
+    const alt = custom.alt ?? run.alt ?? 0;
+    const sys = Thermo.initial(c);
+    if (!bench) sys.spool = u.throttle;
+    const rows = [{ ...Thermo.read(sys, c, u, alt, speed, bench), time: 0 }];
+    const duration = run.rows?.at(-1)?.time ?? c.duration;
+    let peakT = rows[0].T,
+      chargeTime = 0,
+      sampleTime = 0;
+    for (let i = 1, n = Math.round(duration / dt), stride = Math.max(1,Math.round((run.sampleInterval ?? 1) / dt)); i <= n; i++) {
+      const d = Thermo.advance(sys, c, u, alt, speed, bench, dt);
+      peakT = Math.max(peakT, d.T);
+      if (d.mi > 0) chargeTime += dt;
+      if (d.collecting) sampleTime += dt;
+      if (!(i % stride) || i === n) rows.push({ ...d, time: i * dt });
+    }
+    const summary = { peakT, chargeTime, sampleTime, ...rows.at(-1) };
+    return { ...run, c, alt, u, speed, bench, dt, rows, summary };
+  }
+
+  // Cutaway symbols share port spacing, so links stay anchored when a module is flipped.
+  const parts = ['Compressor', 'Check valve', 'Rigid tank', 'Sensor', 'Inlet filter', 'Vent valve'];
+  function symbol(i, back = false, overlay = '') {
+    // Cutaway views. The two threaded unions meet the drawing datum at ±80.
+    const repeat = (n, f) => Array.from({length:n}, (_, j) => f(j)).join('');
+    const barrel = (x, r, w, surface = 'steel') =>
+      `<rect x="${x}" y="${-r}" width="${w}" height="${2*r}" fill="url(#va-${surface})"/>`;
+    const union = [1, -1].map(sign =>
+      `<g transform="scale(${sign} 1)">${barrel(36, 10, 43)}
+      ${repeat(5, j => `<path d="M${70+j*2} -10l-1 20"/>`)}
+      ${barrel(61, 15, 7)}${barrel(53, 12, 8, 'graphite')}
+      <path d="M61 -8h7m0 16h-7M75 0h5"/></g>`).join('');
+    const casing = [
+      `<path d="M-52 -37H-39L41 -20H52V20H41L-39 37H-52Z" fill="url(#va-steel)"/>
+      <path d="M-45 -30L43 -15V15L-45 30Z" fill="#1c1d1d"/>
+      <path d="M-48 0H47" stroke="#999" stroke-width="6"/>
+      ${repeat(6, j => `<g transform="translate(${j*14-40} 0) scale(1 ${1-j*.087})">
+        <path d="M1 -5L-3 -29L4 -28L7 -5 M1 5L-3 29L4 28L7 5" fill="#ff9c42"/>
+        <path d="M6 -27l4 19h2v-18M6 27l4 -19h2v18" fill="#c45f20"/>
+        ${barrel(-2, 6, 10)}</g>`)}
+      ${barrel(-55, 39, 8)}${barrel(43, 24, 8)}
+      ${repeat(5,j=>`<path d="M-55 ${(j-2)*17}h8M43 ${(j-2)*10}h8" stroke-width="2"/>`)}
+      <path d="M-42 -38L39 -21M-42 38L39 21M-30 36v5h17v-10M22 26v7h12v-10" fill="url(#va-steel)"/>`,
+      `<path d="M-54 -14L-36 -29H35L52 -14V14L35 29H-36L-54 14Z" fill="url(#va-steel)"/>
+      ${barrel(-52, 19, 10)}${barrel(41, 19, 10)}
+      ${barrel(-35, 32, 7,"gold")}${barrel(29, 32, 7,"gold")}
+      <path d="M-27 -21H28V21H-27Z" fill="#222"/>
+      <path d="M-26 -6h9m-9 12h9m13 -6h32" stroke="#aaa" stroke-width="3"/>
+      <path d="M-25 -20h9v8l-5 3h-4Zm0 40h9v-8l-5 -3h-4Z" fill="#bbb"/>
+      <path d="M-18 0l12 -16h4v32h-4Z" fill="url(#va-steel)"/>
+      <path d="M-2 8l4 -17 5 18 5 -18 5 18 5 -18 5 18" stroke="#eee" stroke-width="2"/>
+      <path d="M-32 -33v-4h65v4M-32 33v4h65v-4" stroke-width="2"/>`,
+      `<path d="M-42 -28h84v57h-84Z" fill="#222"/>
+      <rect x="-60" y="-32" width="120" height="64" rx="28" fill="url(#va-blue)"/>
+      <path d="M-32 -32Q-56 0 -32 32M32 -32Q56 0 32 32M-11 -32v64" stroke="#444"/>
+      ${[-30,21].map(x=>barrel(x,34,9,'graphite')+barrel(x+3,33,3)).join('')}
+      <path d="M-33 32v5h16v-5M17 32v5h16v-5" fill="url(#va-steel)"/>
+      <rect x="-6" y="-10" width="21" height="15" fill="#242526"/>
+      <path d="M-3 -6h15M-3 -3h10M-3 0h14" stroke="#eee"/>
+      <path d="M-59 3Q-58 24 -37 29M59 3Q58 24 37 29" stroke="#efefef"/>`,
+      `${barrel(-53, 17, 106)}${barrel(-47, 21, 8)}${barrel(39, 21, 8)}
+      <rect x="-33" y="-33" width="66" height="66" rx="5" fill="url(#va-steel)"/>
+      ${[-1,1].map(x=>[-1,1].map(y=>`<circle cx="${27*x}" cy="${27*y}" r="2" fill="#333"/>`).join('')).join('')}
+      <path d="M-16 -33v-8h32v8M-12 -41v-3h24v3" fill="#777"/>
+      <circle r="27" fill="#1aa98e"/><circle r="23" fill="#fdfdfd"/>
+      ${repeat(25,j=>`<path d="M0 -21v${j%4?3:6}" transform="rotate(${j*10-120})"/>`)}
+      <path d="M-4 6L11 -12L0 6Z" fill="#d32824"/><circle r="3" fill="#222"/>
+      <path d="M-7 12H7" stroke-width="4"/>`,
+      `${barrel(-50,25,100)}${barrel(-43,29,86,'graphite')}
+      ${repeat(14,j=>barrel(-41+6*j,25,5,'blue'))}
+      ${[-49,40].map(x=>barrel(x,32,9)).join('')}
+      <path d="M-41 -18H40M-41 18H40" stroke="#fff8" stroke-width="2"/>
+      <rect x="-20" y="-8" width="40" height="16" fill="#182831"/>
+      <path d="M-14 0H12m-6 -4 6 4-6 4" stroke="#69daff" stroke-width="2"/>`,
+      `${barrel(-54,16,108)}${barrel(-50,19,10)}${barrel(40,19,10)}
+      ${barrel(-10,30,20,'graphite')}<circle r="29" fill="url(#va-steel)"/>
+      <circle r="21" fill="#303641"/><path d="M-16 -8L0 0-16 8ZM16 -8L0 0 16 8Z" fill="#ff815f"/>
+      <rect x="-32" y="-41" width="64" height="11" rx="3" fill="url(#va-red)"/>
+      <path d="M-26 -39h52" stroke="#fff8"/>`,
+    ][i];
+    return `<g transform="translate(80 46) scale(${back ? -1 : 1} 1)" stroke="#191a1a" stroke-width="1.25" stroke-linejoin="round" fill="none">${union}${casing}${overlay}</g>`;
+  }
+  const metals = `<svg class="va-defs" aria-hidden="true" width="0" height="0"><defs>
+    ${[['blue','#138bcb','#a3edff','#11426c'],['gold','#e99835','#ffdc75','#894219'],['red','#ff5643','#ff9180','#9a2d17']].map(([id,a,b,c])=>`<linearGradient id="va-${id}" x2="0" y2="100%"><stop stop-color="${a}"/><stop offset=".21" stop-color="${b}"/><stop offset=".44" stop-color="${a}"/><stop offset=".85" stop-color="${c}"/><stop offset="1" stop-color="${a}"/></linearGradient>`).join('')}
+    <linearGradient id="va-heat"><stop stop-color="#61d8f7"/><stop offset=".34" stop-color="#7cdef0"/><stop offset=".73" stop-color="#ffbd66"/><stop offset="1" stop-color="#ff9e56"/></linearGradient>
+    <radialGradient id="va-depth"><stop stop-color="#1f6381"/><stop offset="1" stop-color="#082033"/></radialGradient>
+    <radialGradient id="va-hot-core" cx="50%" cy="10%" r="95%"><stop stop-color="#ffb375"/><stop offset="1" stop-color="#e88749" stop-opacity=".14"/></radialGradient>
+    <linearGradient id="va-steel" x2="0" y2="100%">
+      <stop stop-color="#717171"/><stop offset=".12" stop-color="#dedede"/>
+      <stop offset=".27" stop-color="#fff"/><stop offset=".5" stop-color="#c2c2c2"/>
+      <stop offset=".83" stop-color="#777"/><stop offset=".96" stop-color="#aaa"/><stop offset="1" stop-color="#eee"/>
+    </linearGradient><linearGradient id="va-graphite" x2="0" y2="100%">
+      <stop stop-color="#222"/><stop offset=".28" stop-color="#888"/><stop offset=".6" stop-color="#333"/><stop offset="1" stop-color="#141414"/>
+    </linearGradient></defs></svg>`;
+  const order = [2, 5, 0, 3, 4, 1];
+  const blankRig = () => ({
+    slots: Array(6).fill(null),
+    links: [],
+    vent: true,
+    flow: 0.5,
+    diagnosed: false,
+    pick: null,
+    port: null,
+    guide: false,
+    test: null,
+  });
+  let rig = blankRig(),
+    config = null,
+    studyIdx = 0,
+    stationIdx = 0;
+  const partRoles = ['Compress', 'Stop return', 'Store', 'Sample', 'Filter', 'Dump'];
+  function conditionSummary(c) {
+    const values = [
+      ['Tank volume', fmt(c.volume*1000,2)+' L'],
+      ['Rated flow', fmt(c.flow*1000,3)+' g/s'],
+      ['Compressor efficiency', fmt(c.eta*100,2)+'%'],
+      ['Bench duration', fmt(c.duration,1)+' s'],
+    ];
+    return values.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join('');
+  }
+  function setup(c, expanded=false) {
+    return `<div class="va-options"><div class="va-row"><h3 id="va-title">Test conditions</h3>
+      ${btn(expanded?'Done':'Edit', 'edit-conditions', 'va-edit', `aria-expanded="${expanded}" aria-controls="va-custom" aria-label="${expanded?'Finish editing':'Edit'} test conditions"`)}</div>
+      <dl class="va-summary" ${expanded?'hidden':''}>${conditionSummary(c)}</dl>
+      <div id="va-custom" role="group" aria-labelledby="va-title" ${expanded?'':'hidden'}>
+      <div class="vl-fields">${Object.entries(fields)
+       .filter(([k]) => k !== 'alt')
+       .map(([k, [label, unit, min, max]]) =>
+          `<label>${k === 'duration' ? 'Bench duration' : label} <span>${unit}</span><input type="number" value="${c[k]}" data-c="${k}" min="${min}" max="${max}" step="any" required title="${min} – ${max} ${unit}"></label>`
+       ).join('')}</div>
+       <p>Use absolute pressures. Bench duration applies only to the ground test. The circuit check always lasts 10 s.</p></div>
+       <div class="va-tools">${btn('Defaults', 'defaults')}${btn('Open ground test →', 'bench', 'va-bench')}</div></div>`;
+  }
+  function chargeTest(c, {flow = 1, vent = false} = {}) {
+    return simulate({
+      c: { ...c, duration: 10 }, sampleInterval: .1,
+      u: { charge: true, flow, fan: 0, vent, sensor: false, engine: false },
+      bench: true,
     });
-    if (ready()) {
-        const handle = find('[data-slot="3"] .valvehandle');
-        handle.onclick = e => {
-            e.stopPropagation();
-            select(3);
-            toggleOutlet()
-        };
-    }
-    if (ready()) {
-        find('#tofree').onclick = () => openTab(1);
-        find('#tomission').onclick = () => openTab(2)
-    }
-}
-const calls = [
-    ['Inbound pit stop', 'Car 27 is on its in-lap. The crew needs the air receiver charged before the car reaches its marks.'],
-    ['Back-to-back stops', 'Car 27 is coming back through after a practice stop. Build the reserve again and keep the receiver below the crew’s temperature limit.'],
-    ['Generator-powered bay', 'The crew is servicing Car 27 from a mobile pit bay. Bring the receiver up to pressure within the shaft-energy allowance for this fill.'],
-    ['Endurance service', 'The service truck carries several larger receivers. Choose the tank to roll out and set the charging rate before Car 27 arrives.'],
-    ['Hot pit lane', 'Car 27 is due in on a hot afternoon. Choose a shaded or garage intake and set the cooling for a receiver already warm from the afternoon heat.'],
-    ['High-pressure reserve', 'Before Car 27 returns, the crew needs a higher reserve pressure. Reach it within both the temperature and shaft-energy limits.']
-];
-const practice = ['Open pit practice', 'Car 27 is returning to the garage for a practice stop. You operate the pit-air station. Try switching the compressor off mid-fill and watch what happens to the receiver while the car approaches.'];
-
-function brief(mode, index, enter, cancel = () => {
-}) {
-    let missionInfo;
-    if (mode === 2) {
-        missionInfo = labSettings.missions[index];
-    } else {
-        missionInfo = null;
-    }
-    const [headline, story] = missionInfo ? calls[index]: practice;
-    const dialog = document.createElement('dialog');
-    dialog.className = 'briefing';
-    dialog.setAttribute('aria-labelledby', 'calltitle');
-    dialog.innerHTML = '<div class="tag">' + tabs[mode] + ' / PIT WALL</div><h2 id="calltitle">' + headline +
-        '</h2><p>' + story + '</p>' +
-        (missionInfo ? '<p>Set ' + choices(missionInfo).map(settingName => settingLabels[settingName]).join(' · ') +
-        '.</p><p class="limits">' +
-        missionGoal(missionInfo) + '</p>': '') +
-        '<div class="actions">' + button('enterbay', 'Enter pit bay', true) + button('cancelbay', 'Back') +
-        '</div>';
-    document.body.append(dialog);
-    let accepted = false;
-    dialog.addEventListener('close',() => {
-        dialog.remove();
-        if (accepted) {
-            enter();
-        } else {
-            cancel()
-        }
-    }, { once: true });
-    dialog.querySelector('#enterbay').onclick = () => {
-        accepted = true;
-        dialog.close()
-    };
-    dialog.querySelector('#cancelbay').onclick = () => dialog.close();
-    dialog.showModal();
-}
-const retry = [
-    'Try adjusting the airflow and cooling together.',
-    'Try a higher starting reserve or stronger cooling.',
-    'Try a more efficient compressor and tune the charging rate.',
-    'Try a smaller service receiver or a higher flow.',
-    'Try cooler intake air or increase fan cooling.',
-    'Try a smaller receiver, a higher starting reserve or a more efficient compressor.'
-];
-
-function pitScene() {
-    return '<div class="pit"><div class="outdoor"></div><div class="indoors"></div><div class="pitcopy"><div class="pitlabel">PIT WALL &nbsp; / &nbsp; CAR 27</div><h2>' +
-        (currentRun.mission ? calls[missionIndex][0]: practice[0]) + '</h2><p id="pitstatus"></p></div><div class="vehicle"><img src="racecar.webp" alt="Red number 27 GT race car entering the garage"></div></div>';
-}
-
-function newRun() {
-    const settings = { ...labSettings.defaults };
-    let mission = null;
-    let message = 'Ready to fill.';
-    if (currentTab === 2) {
-        mission = labSettings.missions[missionIndex];
-        // fill in the fixed settings and leave the choices blank
-        for (const settingName of Object.keys(mission[6])) {
-            settings[settingName] = mission[6][settingName];
-        }
-        settings.duration = mission[3];
-        const neededLabels = [];
-        for (const settingName of choices(mission)) {
-            settings[settingName] = null;
-            neededLabels.push(settingLabels[settingName]);
-        }
-        message = 'Set ' + neededLabels.join(' · ') + ' to start.';
-    }
+  }
+  function verified(test) {
+    return test && test.summary.M > test.rows[0].M && Math.abs(test.summary.err) < 0.01 && Math.abs(test.summary.dm) < 1e-8;
+  }
+  // Endpoints of each design connection occupy adjacent entries. Store actual
+  // pairs separately, so a crossed hose can be inspected, removed or undone.
+  const layout = [4,0,1,3,2,5];
+  const runspec = [
+    ['Intake', '#61d8f7'], ['Charge', '#ffad58'],
+    ['Sample', '#6ce8ca'], ['Vent', '#ff8974'],
+  ];
+  const ports = [
+    ['AIR',30,85,0,'Outside air'],['FI',100,85,0,'Filter inlet'],
+    ['FO',280,85,0,'Filter outlet'],['CI',410,85,0,'Compressor inlet'],
+    ['CO',590,85,1,'Compressor outlet'],['VI',720,85,1,'Check inlet'],
+    ['VO',900,85,1,'Check outlet'],['IN',500,195,1,'Tank inlet'],
+    ['TS',410,255,2,'Tank sample'],['SI',280,255,2,'Sensor inlet'],
+    ['SO',100,255,2,'Sensor outlet'],['OUT',30,255,2,'Sample exhaust'],
+    ['TV',590,255,3,'Tank vent'],['DI',720,255,3,'Dump inlet'],
+    ['DO',900,255,3,'Dump outlet'],['ATM',970,255,3,'Atmosphere'],
+  ];
+  const pairName = p => ports[p][0] + ' → ' + ports[p^1][0];
+  const portName = p => ports[p][0] + ' · ' + ports[p][4];
+  const soundPair = ([p,q]) => (p^1) === q;
+  // Every port has a hardware endpoint. Null is the environment. A preview
+  // tests one loose component. A supply trace follows only continuous hoses.
+  const portBay = [null,4,4,0,0,1,1,2,2,3,3,null,2,5,5,null];
+  const mounted = (s,i) => i===null || (s.slots[i]?.id===i && !s.slots[i].back);
+  const available = (s,p) => mounted(s,portBay[p]) && mounted(s,portBay[p^1]);
+  function circuit(s) {
+    const paired = p => available(s,p) && s.links.some(pair => soundPair(pair) && pair.includes(p));
+    const intake = paired(0);
+    const motor = intake && paired(2);
+    const valve = motor && paired(4);
+    const tank = valve && paired(6);
+    const dump = tank && paired(12) && s.vent;
     return {
-        p: settings,
-        mission,
-        rows:[],
-        changes:[],
-        state: null,
-        play: false,
-        done: false,
-        on: true,
-        speed: 20,
-        warning: '',
-        outcome: '',
-        msg: message,
-        saved: false
+      links:[intake,motor,valve,tank,false,false,dump,dump && paired(14)],
+      fed:[motor,valve,tank,false,intake,dump],
+      local:i => mounted(s,i) && !s.test && !s.links.some(pair => pair.some(p => portBay[p]===i))
     };
-}
-const missionHint = {
-    flow: 'More airflow fills the tank faster. Watch the molecules speed up in the inlet pipe.',
-    cooling: 'Stronger cooling lets more heat escape when the tank is hotter than the room. It can take longer to reach the same pressure.',
-    efficiency: 'A more efficient compressor needs less work and sends cooler air into the tank at the same pressure.',
-    initial: 'Higher starting pressure means more air is already in the tank and less filling remains.',
-    volume: 'A bigger tank needs more air to reach the target. Watch the receiver change size.',
-    inlet_temp: 'Cooler intake air comes out of the compressor cooler, helping the tank stay below its temperature limit.'
-};
+  }
 
-function missionGoal(missionInfo) {
-    return 'Get the tank to ' + missionInfo[2] + ' kPa absolute before the car arrives in ' + missionInfo[3] +
-        ' seconds. Keep the tank at or below ' +
-        missionInfo[4] + ' K' + (missionInfo[5] ? ' and compressor work at or below ' + missionInfo[5] +
-        ' kJ': '') + '.';
-}
+  // A narrow glass channel, a coloured core and directional packets. Shared by
+  // the cutaways, the hoses and the reference charge in the tour.
+  const gas = { air:runspec[0][1], hot:runspec[1][1], dump:runspec[3][1] };
+  function tracer(path, hue, w=6, offset=0) {
+    return `<g fill="none" stroke-linecap="round" pointer-events="none">
+      <path d="${path}" stroke="#041723" stroke-width="${w+2}" opacity=".85"/>
+      <path d="${path}" stroke="${hue}" stroke-width="${w}" opacity=".69"/>
+      <path d="${path}" class="va-current" style="animation-delay:${offset}s" stroke="#f0ffff" stroke-width="${w*.57}" stroke-dasharray="8 20"/>
+    </g>`;
+  }
+  function gateMarker(isOpen) {
+    return isOpen ? `<path d="M-13 29h26" stroke="#ffa586" stroke-width="3"/>`
+                  : `<rect x="-4" y="-17" width="8" height="34" rx="2" fill="#f5ae8e"/>
+                     <path d="M0 -16V15" stroke="#63281d" stroke-width="2"/>`;
+  }
 
-function field(settingName) {
-    const [low, high] = bounds(settingName);
-    const setting = currentRun.p[settingName];
-    const label = settingLabels[settingName];
+  function glassTank(withInlet, withOutlet, topInlet=true) {
+    // Even spacing by irrational rotations keeps the cloud representative
+    // as the number of visible marks changes with gas density.
+    const cloud = Array.from({length:56},(_,i)=>{
+      const x=(-34+68*((i*.61803)%1)).toFixed(1),
+            y=(-17+34*((.57+i*.75488)%1)).toFixed(1);
+      return `<circle class="va-mote" cx="${x}" cy="${y}" r="${1.35+(i%3)*.34}"
+        opacity="${.6+(i%4)*.13}" style="animation-delay:-${(i*1.57).toFixed(2)}s;animation-duration:${1.6+(i%6)*.23}s"/>`;
+    }).join('');
+    return `<g class="va-glass" stroke="none">
+      <rect x="-45" y="-23" width="90" height="46" rx="17" fill="url(#va-depth)" stroke="#16334b" stroke-width="2"/>
+      <rect x="-44" y="-22" width="88" height="44" rx="16" fill="url(#va-hot-core)" class="va-charge-fill"/>
+      <path d="M-39 -12Q-35 -20 -28 -20H27" fill="none" stroke="#b4e8fc" opacity=".7"/>
+      <g fill="#bcf6ff">${cloud}</g>
+      ${withInlet ? `<g class="va-stream charge">
+        ${tracer(topInlet?'M0 -39V-11':'M-80 0H-29',gas.hot,6)}
+        <g stroke="${gas.hot}" fill="none" stroke-width="2.7" stroke-linecap="round" stroke-dasharray="1 9">
+          <path class="va-current va-mix" d="${topInlet?'M0 -12Q0 5 26 12M0 -12Q0 5 -26 12':'M-29 0Q-21 0 1 -11M-29 0Q-21 0 1 11'}"/>
+        </g></g>` : ''}
+      ${withOutlet ? `<g class="va-stream vent">${tracer('M31 0H80',gas.dump,5)}</g>` : ''}
+      <path d="M-28 20H26" stroke="#97dcf5" opacity=".45" stroke-width=".8"/>
+    </g>`;
+  }
 
-    // leave the number blank until a choice is made. the slider still needs a position
-    let sliderValue = setting;
-    let numberValue = setting;
-    if (setting === null || setting === undefined) {
-        sliderValue = low;
-        numberValue = '';
+  function cutaway(i, fed, local, exhaust, open) {
+    if(i===2) return glassTank(fed,exhaust);
+    if(i===5) {
+      const pass=(fed||local) && open;
+      return `<g class="va-stop">
+        <circle r="18" fill="#112333"/><path d="M-16 -10H16M-16 10H16" stroke="#728699" stroke-width="2"/>
+        ${pass ? `<g class="va-stream vent">${tracer("M-80 0H80",gas.dump,8)}
+                  <path d="M-4 -5L3 0-4 5" fill="none" stroke="#fff" stroke-width="2"/></g>` : ''}
+        ${gateMarker(open)}</g>`;
     }
+    if(!(fed || local)) return '';
+    const segment = i===0 ? `
+      ${tracer('M-80 0H-64Q-57 0 -51 -10L-43 -16L37 -9Q47 0 53 0H80','url(#va-heat)',4.3)}
+      ${tracer('M-80 0H-64Q-57 0 -51 10L-43 16L37 9Q47 0 53 0H80','url(#va-heat)',4.3,-.44)}
+      <path d="M-3 -4L3 0-3 4" fill="none" stroke="#182b3b" stroke-width="2"/>`
+      : i===1 ? `<g class="va-nonreturn">
+          ${tracer('M-80 0H-26Q-22 -16 -9 -16H12Q28 0 34 0H80',gas.hot,5)}
+          ${tracer('M-80 0H-26Q-22 16 -9 16H12Q28 0 34 0H80',gas.hot,5,-.43)}
+        </g>`
+      : i===4 ? `${tracer('M-80 0H80',gas.air,6.5)}
+         <path d="M-5 -4L2 0-5 4" fill="none" stroke="#fff" stroke-width="2.2"/>` : '';
+    return segment ? `<g class="va-stream charge">${segment}</g>` : '';
+  }
 
-    // only show a hint for the settings this mission lets us change
-    let disabled = '';
-    let hint = '';
-    if (currentRun.mission) {
-        if (choices(currentRun.mission).includes(settingName)) {
-            hint = '<p class="missionhint">' + missionHint[settingName] + '</p>';
-        } else {
-            disabled = 'disabled';
-        }
+  // The animation uses measured rates from the selected instant. Relief flow
+  // is an independent model term and never lights a closed manual dump path.
+  function flowFrame(holder, r, c) {
+    const q = r?.mi ?? c.flow, dump = r ? Math.max(0,r.mo-(r.relief||0)) : 0;
+    holder.classList.toggle('va-no-in',r && q<=1e-9);
+    holder.classList.toggle('va-no-dump',r && dump<=1e-9);
+    const pace = rate => Math.max(.18, Math.min(.9, .52*Math.sqrt(.002/Math.max(1e-8,rate))));
+    holder.style.setProperty('--va-intake',pace(q)+'s');
+    holder.style.setProperty('--va-dump',pace(r?dump:.002)+'s');
+    const den = r ? r.M/c.volume : c.initial/(.287*c.temp);
+    const amount = Math.min(56,Math.round(4+52*den/(4+den)));
+    if(Number(holder.dataset.grains)!==amount) {
+      holder.dataset.grains=String(amount);
+      holder.querySelectorAll('.va-mote').forEach((d,i)=>d.style.display=i<amount?'':'none');
     }
+    const heat=Math.min(1,Math.max(0,((r?.T??c.temp)-280)/110));
+    holder.style.setProperty('--va-warm',heat);
+  }
 
-    const range = ' min="' + low + '" max="' + high + '"';
-    const slider = '<input type="range" aria-label="' + label + ' slider" id="s_' +
-        settingName + '"' + range + ' step="' + sliderSteps[settingName] + '" value="' + sliderValue + '">';
-    const numberBox = '<input type="number" id="n_' + settingName + '"' + range +
-        ' step="any" placeholder="Enter" value="' + numberValue + '" ' + disabled + '>';
-    return '<div class="control"><label for="n_' + settingName + '">' + label +
-        '</label>' + slider + numberBox + '</div>' + hint;
-}
-const metrics = [['p', 'Pressure', 'kPa abs'], ['T', 'Temperature', 'K'], ['m', 'Mass', 'kg']];
-
-function graph(title, unit, series, xLabel = 'Time (s)', xField = 't', yField = 'p') {
-    // use one scale so the runs line up
-    const xValues = [];
-    const yValues = [];
-    for (const line of series) {
-        for (const row of line.rows) {
-            xValues.push(row[xField]);
-            yValues.push(row[yField]);
-        }
-    }
-    let x0 = 0;
-    let x1 = 1;
-    let y0 = 0;
-    let y1 = 1;
-    if (xValues.length > 0) {
-        x0 = Math.min(...xValues);
-        x1 = Math.max(...xValues);
-        y0 = Math.min(...yValues);
-        y1 = Math.max(...yValues);
-    }
-    if (xField === 'value' && y1 - y0 < 1e-6 * Math.max(1, Math.abs(y0))) {
-        // zoom out a little so tiny rounding differences don't look like a big change
-        const pad = Math.max(1, Math.abs(y0) * .01);
-        y0 -= pad;
-        y1 += pad;
-    }
-    // give the graph some width even when there's only one reading
-    if (x0 === x1) {
-        x1 += 1;
-    }
-    if (y0 === y1) {
-        y1 += y1 === 0 ? 1: Math.abs(y1) * .02;
-    }
-    // figure out where each reading goes on the graph
-    function xPosition(value) {
-        return 46 + 178 * (value - x0) / (x1 - x0);
-    }
-    function yPosition(value) {
-        return 89 - 68 * (value - y0) / (y1 - y0);
-    }
-    function shortNumber(value) {
-        return Number(value.toPrecision(3));
-    }
-    let drawing = '';
-    for (let itemIndex = 0; itemIndex < 3; itemIndex++) {
-        let y = 21 + 34 * itemIndex;
-        drawing += '<path d="M45 ' + y + 'h180" stroke="#293b4d"/><text x="41" y="' + (y + 4) + '" text-anchor="end">' +
-            shortNumber(y1 - (y1 - y0) * itemIndex / 2) + '</text>'
-    }
-    for (const s of series) {
-        const stride = Math.max(1, Math.ceil(s.rows.length / 250));
-        // skip points on longer runs but keep the last one
-        const points = [];
-        for (let rowIndex = 0; rowIndex < s.rows.length; rowIndex++) {
-            if (rowIndex % stride === 0 || rowIndex === s.rows.length - 1) {
-                const row = s.rows[rowIndex];
-                const x = xPosition(row[xField]).toFixed(2);
-                const y = yPosition(row[yField]).toFixed(2);
-                points.push(x + ',' + y);
-            }
-        }
-        drawing += '<polyline points="' + points.join(' ') + '" fill="none" stroke="' + s.color + '" stroke-width="2.2"/>';
-        if (points.length <= 3) {
-            for (const pt of points) {
-                const [x, y] = pt.split(',');
-                drawing += '<circle cx="' + x + '" cy="' + y + '" r="3" fill="' + s.color + '"/>'
-            }
-        }
-    }
-    return '<div class="chart"><strong>' + title + ' · ' + unit + '</strong><svg viewBox="0 0 238 127" aria-label="' +
-        title + ' chart" role="img"><g font-size="10" fill="#adc1d3">' + drawing + '<text x="45" y="104">' +
-        shortNumber(x0) + '</text><text x="225" y="104" text-anchor="end">' + shortNumber(x1) + '</text><text x="135" y="120" text-anchor="middle">' +
-        xLabel + '</text></g></svg></div>';
-}
-
-// put the controls, graphs and air circuit on the same screen
-function sim() {
-    const runInfo = currentRun, missionInfo = runInfo.mission;
-    const modelLimits = labSettings.free_limits;
-    let modelNote;
-    if (missionInfo) {
-        modelNote = '';
-    } else {
-        modelNote = '<p class="modelnote">This teaching model stops Free play above ' + modelLimits.pressure +
-            ' kPa absolute, ' + modelLimits.tank_temp + ' K tank temperature, or ' + modelLimits.outlet_temp +
-            ' K flowing compressor discharge temperature. These are simulation limits, not equipment ratings.</p>';
-    }
-    const adjustable = choices(missionInfo);
-    let mainControls = '';
-    let otherControls = '';
-    for (const setting of adjustable) {
-        mainControls += field(setting);
-    }
-    for (const setting of Object.keys(settingLabels)) {
-        if (!adjustable.includes(setting)) {
-            otherControls += field(setting);
-        }
-    }
-
-    // free play doesn't need the list of missions or the target numbers
-    let missionBar = '';
-    if (missionInfo) {
-        missionBar = '<div class="missionbar"><select id="mission" aria-label="Mission">';
-        for (let i = 0; i < labSettings.missions.length; i++) {
-            missionBar += '<option value="' + i + '" ';
-            if (i === missionIndex) {
-                missionBar += 'selected';
-            }
-            missionBar += '>' + labSettings.missions[i][0] + '</option>';
-        }
-        const goal = missionInfo[2];
-        const deadline = missionInfo[3];
-        const maxTemp = missionInfo[4];
-        const workLimit = missionInfo[5];
-        missionBar += '</select><p>' + missionInfo[1] + ' <b>' + goal +
-            ' kPa abs · ' + deadline + ' s · ≤ ' + maxTemp + ' K';
-        if (workLimit) {
-            missionBar += ' · ≤ ' + workLimit + ' kJ';
-        }
-        missionBar += '</b></p></div>';
-    }
-
-    // keep the selected speed when the controls are drawn again
-    let speeds = '';
-    for (const speed of [5, 20, 60]) {
-        speeds += '<option ';
-        if (runInfo.speed === speed) {
-            speeds += 'selected';
-        }
-        speeds += ' value="' + speed + '">' + speed + '× speed</option>';
-    }
-
-    mainView.innerHTML = title(tabs[currentTab]) + missionBar +
-        '<div class="scene">' + pitScene() + '<div class="stats" id="stats"></div></div><div class="console"><section class="panel"><div class="bar"><h2>Operating controls</h2><select id="speed" aria-label="Playback speed">' +
-        speeds + '</select></div>' + mainControls +
-        '<details><summary>Tank and inlet conditions</summary>' +
-        otherControls +
-        '</details><div class="actions">' + button('go', 'Start', true) + button('compress', 'Compressor on') +
-        button('reset', 'Reset') + button('save', 'Save run') + '</div>' + modelNote + '</section><section class="right"><div class="charts" id="plots"></div><div class="note" role="status" id="message"></div><div class="limitwarning" id="limitwarning" role="status" hidden></div><details><summary>Device readings and balance</summary><p id="balance"></p></details></section></div><section class="scene cutaway"><div class="bar"><h2>Air circuit cutaway</h2><span class="legend">Blue N₂ · amber O₂</span></div>' +
-        drawCircuit() + (missionInfo ? '<div class="missionkey" id="missionkey"></div>': '') + '<div class="energyread" id="energyread"></div></section>';
-    if (missionInfo) {
-        find('#mission').onchange = e => {
-            const next = + e.target.value;
-            e.target.value = missionIndex;
-            if (pauseRun(runInfo)) {
-                refresh();
-            }
-            brief(2, next,() => {
-                missionIndex = next;
-                currentRun = newRun();
-                sim()
-            });
-        };
-    }
-    find('#speed').onchange = e => runInfo.speed = + e.target.value;
-    for (const settingName of Object.keys(settingLabels)) {
-        const slider = find('#s_' + settingName), num = find('#n_' + settingName);
-        slider.oninput = () => {
-            num.value = slider.value;
-            runInfo.p[settingName] = + slider.value;
-            refresh()
-        };
-        num.oninput = () => {
-            runInfo.p[settingName] = num.value === '' ? null: + num.value;
-            if (num.value !== '' && num.validity.valid) {
-                slider.value = num.value;
-            }
-            refresh()
-        };
-    }
-    find('#go').onclick = toggle;
-    find('#compress').onclick = () => {
-        runInfo.on = !runInfo.on;
-        refresh()
+  function manifold(s, next, line) {
+    const route=circuit(s);
+    const bays = layout.map((i,j)=>{
+      const v = s.slots[i], top = j < 3;
+      const active = s.guide && s.port===null && (s.pick ?? next) === i;
+      const name = v ? parts[v.id] : s.guide ? parts[i] : "Empty";
+      const flip = v && [0,1,5].includes(v.id);
+      const options = flip ? btn((v.back?'←':'→')+' Flip','flip'+i,'va-rotate '+(v.back?'va-reverse':''),`aria-label="Flip ${name} in bay ${i+1}"`) : '';
+      const valid = mounted(s,i);
+      const signal = !v?'': !valid ? 'blocked' : route.fed[i]?'fed' : route.local(i)?'preview':'idle';
+      const motion = valid ? cutaway(i,route.fed[i],route.local(i),route.fed[5],s.vent) : '';
+      const label = `<div class="va-caption"><b>0${i+1}</b> ${name} ${options}</div>`;
+      return `<div data-flow="${signal}" class="va-cell ${active?'va-focus':''} ${top?'':'va-lower'}" style="left:${19+(j%3)*31}%;top:${top?25:75}%">
+        ${label}${btn(v ? svg(160,92,symbol(v.id,v.back,motion),name) : '+','slot'+i,'va-slot '+(v?'va-filled':''),`aria-label="${v?'Remove '+name+' from':'Fit module in'} bay 0${i+1}"`)}
+      </div>`;
+    }).join('');
+    const hose = ([a,b],ghost=false) => {
+      if (soundPair([a,b]) && a%2) [a,b]=[b,a];
+      const [,x,y,k] = ports[a], [,u,v] = ports[b];
+      const good=soundPair([a,b]);
+      const d = good && a===6 ? 'M900 85H945Q962 85 962 102V136Q962 154 944 154H518Q500 154 500 172V195'
+        : good ? `M${x} ${y}H${u}` : `M${x} ${y}Q${(x+u)/2} 170 ${u} ${v}`;
+      const hue = good ? runspec[k][1] : '#ff417e';
+      if (ghost) return `<path d="${d}" stroke="${hue}" stroke-width="3" stroke-dasharray="6 6" opacity=".45"/>`;
+      const flowing=good && route.links[a/2];
+      return `<path d="${d}" stroke="#050e17" stroke-width="13"/><path d="${d}" stroke="${hue}" opacity="${good ? .42 : .92}" stroke-width="9"/>
+        <path d="${d}" stroke="${hue}" opacity=".7" stroke-width="1" transform="translate(0 -3)"/>
+        ${flowing ? `<g data-line="${a}" class="va-stream ${k===3?'vent':'charge'}">${tracer(d,hue,7)}</g>` : ''}`;
     };
-    find('#reset').onclick = () => {
-        runRequest++;
-        currentRun = newRun();
-        sim()
-    };
-    find('#save').onclick = saveRun;
-    refresh();
-}
-
-function drive(runInfo, time) {
-    // follow the car up to the garage, then show the pit bay
-    let duration;
-    if (validSetting('duration', runInfo.p.duration)) {
-        duration = runInfo.p.duration;
-    } else {
-        duration = labSettings.defaults.duration;
-    }
-    let routeTime = time;
-    if (runInfo.done && !runInfo.warning && time < duration) {
-        // let the car finish moving without adding time to the run
-        runInfo.finishClock ??= performance.now();
-        const coast = Math.min(1,(performance.now() - runInfo.finishClock) / 2000);
-        routeTime = time + (duration - time) * coast;
-        cancelAnimationFrame(runInfo.driveFrame);
-        if (coast < 1) {
-            runInfo.driveFrame = requestAnimationFrame(() => {
-                if (currentRun === runInfo) {
-                    drive(runInfo, time)
-                }
-            });
-        }
-    }
-    const progress = Math.min(1, routeTime / duration);
-    const remaining = Math.max(0, duration - routeTime);
-    const garage = Math.max(0, Math.min(1,(progress - .83) / .09));
-    find('.outdoor').style.backgroundPositionX = (progress * duration * 78) + 'px';
-    find('.indoors').style.opacity = garage;
-    let approach;
-    if (progress < .83) {
-        approach = progress / .83;
-    } else {
-        approach = 1;
-    }
-    // save the last part of the drive for pulling into the garage
-    const parking = Math.max(0,(progress - .83) / .17);
-    find('.vehicle').style.transform = 'translateX(' + (62 - 33 * approach - 29 * parking) + '%) scale(' +
-        (.60 + .16 * approach + .24 * parking) + ')';
-    // match the label above the car to where it is on the track
-    let sector;
-    if (progress < .30) {
-        sector = 'Pit entry';
-    } else if (progress < .84) {
-        sector = 'Pit straight';
-    } else if (progress < 1) {
-        sector = 'Box approach';
-    } else {
-        sector = 'On the marks';
-    }
-
-    // once the fill ends, show the result even if the car is still moving
-    let station;
-    if (runInfo.done) {
-        if (runInfo.mission && runInfo.success) {
-            station = 'Air reserve ready';
-        } else if (runInfo.mission) {
-            station = 'Receiver missed specification';
-        } else if (runInfo.warning) {
-            station = 'Outside model range';
-        } else {
-            station = 'Practice complete';
-        }
-    } else if (!runInfo.state) {
-        station = 'Awaiting start';
-    } else if (!runInfo.play) {
-        station = 'Paused';
-    } else if (!runInfo.on) {
-        station = 'Compressor off';
-    } else if (runInfo.p.flow > 0) {
-        station = 'Charging';
-    } else {
-        station = 'No airflow';
-    }
-    find('#pitstatus').textContent = sector + ' · ' + Math.round(remaining * 10) + ' m to box · ' + remaining.toFixed(1) +
-        ' s / ' + station;
-}
-
-function limitMessages(missionInfo, peak, work) {
-    if (!missionInfo) {
-        return[];
-    }
-    const warnings = [];
-    if (peak > missionInfo[4]) {
-        warnings.push('Peak temperature ' + peak.toFixed(2) + ' K exceeds the ' + missionInfo[4] + ' K limit.');
-    }
-    if (missionInfo[5] && work > missionInfo[5]) {
-        warnings.push('Shaft energy ' + work.toFixed(2) + ' kJ exceeds the ' + missionInfo[5] + ' kJ budget.');
-    }
-    return warnings;
-}
-
-function value(number, digits, unit = '') {
-    if (!Number.isFinite(number)) {
-        return '—';
-    }
-    let result = number.toFixed(digits);
-    if (unit) {
-        result += ' ' + unit;
-    }
-    return result;
-}
-
-function validSetting(settingName, number) {
-    const [low, high] = bounds(settingName);
-    return Number.isFinite(number) && number >= low && number <= high;
-}
-
-function displayRow(runInfo, last) {
-    const settings = runInfo.p;
-    if (!last) {
-        let pressure = null;
-        let temperature = null;
-        let mass = NaN;
-        if (validSetting('initial', settings.initial)) {
-            pressure = settings.initial;
-        }
-        if (validSetting('tank_temp', settings.tank_temp)) {
-            temperature = settings.tank_temp;
-        }
-        if (pressure !== null && temperature !== null && validSetting('volume', settings.volume)) {
-            mass = settings.initial * 1000 * settings.volume / (287 * settings.tank_temp);
-        }
-        return {
-            t: 0,
-            p: pressure,
-            T: temperature,
-            m: mass,
-            power: 0,
-            work: 0,
-            heat: 0,
-            stored: 0,
-            enthalpy: 0,
-            netheat: 0,
-            out: null,
-            residual: 0
-        };
-    }
-
-    // copy the settings so a switch can't change the old graph
-    const shown = { ...last };
-    shown.out = null;
-    if (runInfo.done) {
-        const final = runInfo.changes.at(-1);
-        if (final && final.on && final.flow > 0) {
-            shown.out = last.out;
-        }
-        return shown;
-    }
-
-    shown.power = 0;
-    if (runInfo.on) {
-        shown.power = NaN;
-        if (validSetting('flow', settings.flow)) {
-            shown.power = settings.flow * last.specific_work;
-            if (settings.flow > 0) {
-                shown.out = last.out;
-            }
-        }
-    }
-    shown.heat = NaN;
-    if (validSetting('cooling', settings.cooling)) {
-        shown.heat = settings.cooling * last.wall_delta;
-    }
-    return shown;
-}
-
-function showEnergy(row, done) {
-    find('#energyread').innerHTML = '<section><h3>Steady-flow compressor</h3><b>' + value(row.power / 1000, 2, 'kW') +
-        (done ? ' at final step': ' shaft input') + '</b><p>Total shaft work supplied: ' + value(row.work, 2, 'kJ') +
-        '</p></section>' +
-        '<section><h3>Transient receiver</h3><b>' + value(row.stored, 2, 'kJ') + ' change in stored energy</b><p>Incoming enthalpy: ' +
-        value(row.enthalpy, 2, 'kJ') + ' · Heat into tank: ' + value(row.netheat, 2, 'kJ') + '</p><p>ΔU = Hᵢₙ + Q · Balance residual: ' +
-        row.residual.toExponential(2) + ' J</p></section>';
-}
-
-// show the latest reading and keep the earlier points
-function refresh() {
-    const runInfo = currentRun, settings = runInfo.p, last = runInfo.rows.at(-1);
-    const row = displayRow(runInfo, last);
-    let powerLabel = 'Shaft power';
-    if (runInfo.done) {
-        powerLabel = 'Final shaft power';
-    }
-    const stats = [
-        ['Time', value(row.t, 1, 's')],
-        ['Tank pressure', value(row.p, 1, 'kPa abs')],
-        ['Tank temperature', value(row.T, 1, 'K')],
-        ['Stored air', value(row.m, 3, 'kg')],
-        [powerLabel, value(row.power / 1000, 2, 'kW')],
-        ['Shaft energy', value(row.work, 2, 'kJ')]
-    ];
-    let statsHtml = '';
-    for (const [label, number] of stats) {
-        statsHtml += '<div class="stat"><span>' + label + '</span><b>' + number + '</b></div>';
-    }
-    find('#stats').innerHTML = statsHtml;
-
-    const line = { rows: runInfo.rows, color: '#62b6ff' };
-    let chartsHtml = '';
-    for (const [fieldName, label, unit] of metrics) {
-        chartsHtml += graph(label, unit, [line], 'Time (s)', 't', fieldName);
-    }
-    find('#plots').innerHTML = chartsHtml;
-    drive(runInfo, row.t);
-    showEnergy(row, runInfo.done);
-    let peak = Math.max(row.T);
-    for (const point of runInfo.rows) {
-        peak = Math.max(peak, point.T);
-    }
-    const warnings = limitMessages(runInfo.mission, peak, row.work);
-    if (runInfo.warning) {
-        warnings.push(runInfo.warning + ' This sample is outside the teaching model’s range. Try a larger tank, lower airflow, stronger cooling, or a shorter run.');
-    }
-    const warning = find('#limitwarning'), warningText = warnings.join(' ');
-    warning.hidden = !warnings.length;
-    if (warning.textContent !== warningText) {
-        warning.textContent = warningText;
-    }
-    let message;
-    if (runInfo.play) {
-        message = runningMessage(runInfo);
-    } else {
-        message = runInfo.msg;
-    }
-    if (find('#message').textContent !== message) {
-        find('#message').textContent = message;
-    }
-    let outlet;
-    if (Number.isFinite(row.out) && Number.isFinite(row.p) && validSetting('inlet', settings.inlet)) {
-        outlet = Math.max(row.p, settings.inlet);
-    } else {
-        outlet = null;
-    }
-    find('#balance').textContent = 'Inlet ' + value(validSetting('inlet', settings.inlet) ? settings.inlet: null, 1, 'kPa abs') +
-        ' / ' + value(validSetting('inlet_temp', settings.inlet_temp) ? settings.inlet_temp: null, 1, 'K') +
-        ' · Discharge ' + value(outlet, 1, 'kPa abs') + ' / ' + value(row.out, 1, 'K') + ' · Heat into receiver ' +
-        value(row.heat, 1, 'W') + ' · Tank energy residual ' + row.residual.toExponential(2) + ' J.';
-    let goText = 'Start';
-    if (runInfo.play) {
-        goText = 'Pause';
-    } else if (runInfo.state) {
-        goText = 'Resume';
-    }
-    find('#go').textContent = goText;
-    find('#go').disabled = runInfo.done;
-    find('#compress').textContent = 'Compressor ' + (runInfo.on ? 'on': 'off');
-    find('#compress').disabled = runInfo.done;
-    find('#compress').setAttribute('aria-pressed', String(runInfo.on));
-    find('#save').disabled = !runInfo.done || runInfo.saved;
-    for (const settingName of Object.keys(settingLabels)) {
-        const locked = runInfo.done || (runInfo.mission && !choices(runInfo.mission).includes(settingName)) || ((runInfo.state || runInfo.play) && !live.includes(settingName));
-        find('#n_' + settingName).disabled = !!locked;
-        find('#s_' + settingName).disabled = !!locked;
-    }
-    const preview = !!runInfo.mission && !runInfo.state && !runInfo.play;
-    visual = {
-        row,
-        p: settings,
-        running: runInfo.play,
-        time: row.t,
-        mission: runInfo.mission,
-        on: runInfo.on && runInfo.play,
-        preview
-    };
-    if (runInfo.mission) {
-        missionDrawing(runInfo, row, preview);
-    }
-}
-
-function problem() {
-    for (const settingName of Object.keys(settingLabels)) {
-        const [lo, hi] = bounds(settingName), v = currentRun.p[settingName];
-        if (!validSetting(settingName, v)) {
-            return 'Enter ' + settingLabels[settingName] + ' between ' + lo + ' and ' + hi + '.';
-        }
-    }
-    return '';
-}
-
-function runningMessage(runInfo) {
-    if (!runInfo.on) {
-        return 'Compressor off. The tank can still exchange heat with the room.';
-    }
-    if (runInfo.p.flow === 0) {
-        return 'No airflow. The tank can still exchange heat with the room.';
-    }
-    return 'Charging run in progress.';
-}
-
-function recordSettings(runInfo, time, now) {
-    // save the settings Python actually used for this step
-    const last = runInfo.changes.at(-1);
-    let changed = !last;
-    if (last) {
-        for (const settingName of Object.keys(now)) {
-            if (now[settingName] !== last[settingName]) {
-                changed = true;
-                break;
-            }
-        }
-    }
-    if (changed) {
-        runInfo.changes.push({ t: time, ...now });
-    }
-}
-
-// ask Python for a little at a time so the controls still work
-async function toggle() {
-    const runInfo = currentRun;
-    if (pauseRun(runInfo)) {
-        refresh();
-        return
-    }
-    const err = problem();
-    if (err) {
-        runInfo.msg = err;
-        refresh();
-        return
-    }
-    const id = ++runRequest;
-    runInfo.play = true;
-    runInfo.msg = runningMessage(runInfo);
-    refresh();
-    try {
-        if (!runInfo.state) {
-            const start = { ...runInfo.p, on: runInfo.on };
-            const a = await api('start', { p: { ...runInfo.p, flow: runInfo.on ? runInfo.p.flow: 0 } });
-            if (id !== runRequest) {
-                return;
-            }
-            runInfo.setup = start;
-            runInfo.state = a.state;
-            runInfo.rows = [a.row];
-        }
-        while (id === runRequest && runInfo.play) {
-            const err = problem();
-            if (err) {
-                pauseRun(runInfo, err);
-                refresh();
-                break
-            }
-            // start the next request where the last set of readings ended
-            const time = runInfo.rows.at(-1).t;
-            const now = { flow: runInfo.p.flow, cooling: runInfo.p.cooling, on: runInfo.on };
-            const result = await api('step', {
-                p: { ...runInfo.p, flow: now.on ? now.flow: 0 },
-                state: runInfo.state,
-                seconds: Math.min(runInfo.p.duration - time, runInfo.speed * .1),
-                target: runInfo.mission ? runInfo.mission[2]: 0,
-                free_play: !runInfo.mission
-            });
-            if (id !== runRequest) {
-                return;
-            }
-            recordSettings(runInfo, time, now);
-            runInfo.state = result.state;
-            for (const row of result.rows) {
-                // python starts each batch at zero, but the graph needs total time
-                row.t += time;
-                runInfo.rows.push(row)
-            }
-            const end = runInfo.rows.at(-1), missionInfo = runInfo.mission;
-            if (result.warning || end.t >= runInfo.p.duration - 1e-7 || (missionInfo && end.p >= missionInfo[2] - 1e-7)) {
-                runInfo.done = true;
-                runInfo.play = false;
-                runInfo.warning = result.warning || '';
-                let peak = - Infinity;
-                for (const point of runInfo.rows) {
-                    peak = Math.max(peak, point.T);
-                }
-                const reasons = [];
-                let summary;
-                if (missionInfo) {
-                    // check pressure, time, temperature and the work limit if there is one
-                    if (end.p < missionInfo[2] - 1e-7) {
-                        reasons.push('Pressure fell ' + (missionInfo[2] - end.p).toFixed(1) + ' kPa short at the deadline.');
-                    }
-                    for (const reason of limitMessages(missionInfo, peak, end.work)) {
-                        reasons.push(reason);
-                    }
-                    runInfo.success = reasons.length === 0;
-                    runInfo.resultDetail = reasons.join(' ');
-                    if (runInfo.success) {
-                        runInfo.outcome = 'Mission passed';
-                        summary = 'Mission complete.';
-                    } else {
-                        runInfo.outcome = 'Mission missed';
-                        summary = runInfo.outcome + '. ' + runInfo.resultDetail + ' ' + retry[missionIndex];
-                    }
-                } else {
-                    runInfo.success = false;
-                    runInfo.resultDetail = runInfo.warning;
-                    runInfo.outcome = 'Free play complete';
-                    if (runInfo.warning) {
-                        runInfo.outcome = 'Stopped outside model range';
-                    }
-                    summary = runInfo.outcome + '.';
-                }
-                runInfo.msg = summary + ' Fill time ' + end.t.toFixed(1) + ' s · peak ' + peak.toFixed(1) +
-                    ' K · shaft energy ' + end.work.toFixed(2) + ' kJ.';
-            }
-            refresh();
-            if (runInfo.play) {
-                await new Promise(resolve => setTimeout(resolve, 100));
-            }
-        }
-    } catch (e) {
-        if (runRequest === id) {
-            pauseRun(runInfo, e.message);
-            refresh()
-        }
-    }
-}
-
-// save the settings with the run so they show up in compare
-function saveRun() {
-    const runInfo = currentRun, label = (runInfo.mission ? runInfo.mission[0]: 'Free play') + ' #' + (savedRuns.length +
-        1);
-    const last = runInfo.rows.at(-1);
-    const energy = {
-        volume: runInfo.p.volume,
-        efficiency: runInfo.p.efficiency,
-        netheat: last.netheat,
-        enthalpy: last.enthalpy,
-        stored: last.stored
-    };
-    // only save what the comparison needs
-    const savedRows = [];
-    for (const row of runInfo.rows) {
-        savedRows.push({
-            t: row.t,
-            p: row.p,
-            T: row.T,
-            m: row.m,
-            power: row.power,
-            work: row.work
-        });
-    }
-    savedRuns.push({
-        label,
-        energy,
-        rules: 2,
-        mission: runInfo.mission?.[0],
-        success: runInfo.success,
-        setup: runInfo.setup,
-        changes: runInfo.changes,
-        outcome: runInfo.outcome,
-        resultDetail: runInfo.resultDetail,
-        rows: savedRows
+    const selected = s.port ?? line;
+    const connectors = ports.map(([name,x,y,k],i)=>{
+      const pair = s.links.find(p=>p.includes(i));
+      const ready = s.guide && !pair && ((s.port===null && next===-1 && i===line) || (s.port!==null && i===(selected^1)));
+      const hue = pair && !soundPair(pair) ? '#ff759b' : runspec[k][1];
+      return btn(name,'port'+i,'va-pin '+(pair?'va-live ':'')+(ready?'va-ready ':'')+(s.port===i?'va-armed':''),
+        `style="left:${x/10}%;top:${y/3.4}%;--hue:${hue}" aria-label="${portName(i)}" title="${portName(i)}${pair?' · click to detach':''}" ${!pair && !available(s,i)?'disabled':''}`);
+    }).join('');
+    return `<div class="va-legend">${runspec.map(([name,h])=>`<span style="--hue:${h}">${name}</span>`).join('')}
+        <em>${s.test?'Test replay':'Flow preview'}</em></div>
+      <div class="va-scroll ${s.test?'va-wide-view':''}"><div class="va-board" data-circuit>
+      ${svg(1000,340,`<g fill="none">
+        ${s.guide ? Array.from({length:8},(_,j)=>hose([j*2,j*2+1],true)).join('') : ''}
+        ${mounted(s,2) ? '<path d="M500 195v30" stroke="#383f45" stroke-width="16"/><path d="M500 195v30" stroke="#b5bfc7" stroke-width="10"/>' : ''}
+        ${s.links.map(p=>hose(p)).join('')}</g>`,'Pneumatic routing board')}
+        ${bays}${connectors}</div></div>
+        ${s.test ? btn('Zoom in','board-zoom','va-zoom','aria-pressed="false"') : ''}`;
+  }
+  // Store actual admitted mass and net change on the same scale. Their
+  // vertical separation is cumulative outflow, including any relief flow.
+  function chargeChart(test) {
+    const rows=test.rows, initial=rows[0].M;
+    const mass=rows.map(r=>r.M-initial);
+    const lo=Math.min(0,...mass), hi=Math.max(.0001,rows.at(-1).Min,...mass);
+    const y=v=> +(68-62*(v-lo)/(hi-lo)).toFixed(2);
+    const points=values=>values.map((value,i)=>[4+264*i/(rows.length-1),y(value)].join(','));
+    const inlet=points(rows.map(r=>r.Min)), stored=points(mass);
+    return `<div class="va-curves"><span data-admitted></span><span data-held></span></div>
+      ${svg(272,74,`<g fill="none">
+        <path d="M4 ${y(0)}H268 M4 6V68M70 6V68M136 6V68M202 6V68M268 6V68" stroke="#233948"/>
+        <polygon points="${inlet.concat(stored.slice().reverse()).join(' ')}" fill="#ff8974" opacity=".3"/>
+        <polyline points="${stored.join(' ')}" stroke="#6ce8ca" stroke-width="2.5"/>
+        <polyline points="${inlet.join(' ')}" stroke="#ffad58" stroke-width="1.8" stroke-dasharray="5 3"/>
+        <path data-clock d="M4 1V73" stroke="#f4fbff" opacity=".85"/>
+      </g>`,'Admitted air and net mass gain over ten seconds. The shaded gap measures mass lost to outflow.')}`;
+  }
+  function readings(c,test,r=test?.summary) {
+    return [
+      ['kPa', r?.P ?? c.initial,0,850,'#70c9ff'],
+      ['K', r?.T ?? c.temp,200,460,'#ffb45f'],
+      ['Δm · g', r ? 1000*(r.M-test.rows[0].M):0,0,c.flow*10000,'#63e0ba']
+    ].map(([unit,value,min,max,color])=>({
+      unit, value, color, angle:-115+230*Math.min(1,Math.max(0,(value-min)/(max-min)))
+    }));
+  }
+  function gauges(c,test) {
+    return `<div class="va-id">${test?'Tank · 10 / 10 s':'Tank · Initial state'}</div><div class="va-gauges">${readings(c,test).map(({unit,value,color,angle})=>
+      `<div>${svg(100,64,`<g transform="translate(50 50)" stroke="#626870">
+        ${Array.from({length:24},(_,i)=>`<path data-tick d="M0 -45v${i%23 && i%5 ? 5:9}" stroke-width="2" transform="rotate(${i*10-115})" stroke="${i*10-115<=angle?color:'#4a5159'}"/>`).join('')}
+        <path data-hand d="M-2 4L0 -35 2 4Z" fill="${color}" stroke="${color}" transform="rotate(${angle})"/>
+        <circle r="5" fill="#ddd"/></g>`,unit)}<strong>${fmt(value,1)}</strong> ${unit}</div>`
+    ).join('')}</div>`;
+  }
+  function updateGauges(holder,c,test,row) {
+    holder.querySelector('[data-states] .va-id').textContent='Tank · '+fmt(row.time,1)+' / 10 s';
+    const dials=holder.querySelectorAll('.va-gauges>div');
+    readings(c,test,row).forEach(({value,angle,color},i)=>{
+      const dial=dials[i];
+      dial.querySelector('strong').textContent=fmt(value,1);
+      dial.querySelector('[data-hand]').setAttribute('transform','rotate('+angle+')');
+      const limit=Math.floor((angle+115)/10);
+      if(+dial.dataset.limit!==limit) {
+        dial.dataset.limit=limit;
+        dial.querySelectorAll('[data-tick]').forEach((tick,k)=>tick.setAttribute('stroke',k<=limit?color:'#4a5159'));
+      }
     });
-    runInfo.saved = true;
-    runInfo.msg += ' Saved as ' + label + '.';
-    try {
-        localStorage.setItem('airtank-runs-v1', JSON.stringify(savedRuns))
-    } catch {
-        runInfo.msg += ' Browser storage is full. This run is available for this session.'
-    }
-    // start the comparison with the last two saved runs
-    if (savedRuns.length >= 2) {
-        selection = [savedRuns.length - 2, savedRuns.length - 1];
-    }
-    refresh();
-}
+    holder.querySelector('[data-clock]').setAttribute('transform','translate('+(264*row.time/10)+' 0)');
+    holder.querySelector('[data-admitted]').textContent='In '+fmt(row.Min*1000,1)+' g';
+    holder.querySelector('[data-held]').textContent='Δm '+fmt((row.M-test.rows[0].M)*1000,1)+' g';
+  }
 
-function runOutcome(runInfo) {
-    return runInfo.outcome || (runInfo.mission ? (runInfo.success ? 'Mission passed': 'Mission missed'): 'Free play complete');
-}
-
-function runSetup(runInfo, color) {
-    const missionInfo = labSettings.missions.find(missionInfo => missionInfo[0] === runInfo.mission);
-    let goal;
-    if (missionInfo) {
-        goal = '<p>' + missionGoal(missionInfo) + '</p>';
+  function assembly({ root, api, listen, signal }) {
+    let playback = 0;
+    const stop = () => {
+      if(playback) cancelAnimationFrame(playback);
+      playback=0;
+      const btn=root.querySelector('[data-l="replay-test"]');
+      if(btn) {
+        const slider=root.querySelector('[data-charge]');
+        btn.textContent=slider && +slider.value<+slider.max?'Play':'Replay';
+      }
+    };
+    signal.addEventListener('abort',stop,{once:true});
+    const frame = index => {
+      const row = rig.test.rows[index], board=root.querySelector('[data-circuit]');
+      const slider=root.querySelector('[data-charge]');
+      slider.value=index;
+      slider.setAttribute('aria-valuetext', fmt(row.time,1)+' seconds');
+      updateGauges(root,config,rig.test,row);
+      root.querySelector('[data-rate]').textContent=fmt(row.mi*1000,2)+' g/s in · '+fmt(row.mo*1000,2)+' g/s out';
+      flowFrame(board,row,config);
+    };
+    function play() {
+      if(playback) return stop();
+      if(!rig.test) return;
+      const slider=root.querySelector('[data-charge]');
+      const last=rig.test.rows.length-1;
+      const first=+slider.value>=last?0:+slider.value;
+      const begin=performance.now();
+      root.querySelector('[data-l="replay-test"]').textContent='Pause';
+      frame(first);
+      function tick(now) {
+        if(signal.aborted || !rig.test || !slider.isConnected) return stop();
+        const at=Math.min(last,first+Math.max(0,Math.floor((now-begin)/40)));
+        if(+slider.value!==at) frame(at);
+        if(at===last) return stop();
+        playback=requestAnimationFrame(tick);
+      }
+      playback=requestAnimationFrame(tick);
+    }
+    const s = rig, history=[];
+    const hasKit = () => ['installed', 'tested'].includes(api.kit?.status);
+    if (hasKit()) {
+      config = { ...Thermo.base, ...api.c, ...api.kit.c };
+      s.slots = parts.map((_, id) => ({id, back:false}));
+      s.links = Array.from({length:8},(_,i)=>[2*i,2*i+1]);
+      s.pick = s.port = null;
+      Object.assign(s,{flow:1,vent:false,diagnosed:true,test:chargeTest(config)});
+      if (!verified(s.test)) api.invalidate?.();
     } else {
-        goal = '';
+      config = { ...Thermo.base, ...api.c, ...config };
     }
-    const first = runInfo.setup;
-    let settings;
-    if (first) {
-        settings = '<dl>' + Object.entries(settingLabels).map(([key, label]) => '<dt>' + label + '</dt><dd>' +
-            (first[key] ?? '—') + '</dd>').join('') +
-            '<dt>Compressor at Start</dt><dd>' + (first.on ? 'On': 'Off') + '</dd></dl>';
-    } else {
-        settings = '<p>This older run did not record its starting settings.</p>';
+    function edit(save=true) {
+      if (save) {
+        history.push({slots:s.slots.map(v=>v&&{...v}),links:s.links.slice(),flow:s.flow,vent:s.vent,diagnosed:s.diagnosed,c:{...config}});
+        if (history.length>60) history.shift();
+      }
+      if (hasKit()) api.invalidate?.();
+      s.test = s.port = s.pick = null;
     }
-    let changes;
-    if (runInfo.changes?.length) {
-        changes = '<h4>Controls used during the run</h4><p>Changes take effect at the times shown. Airflow into the tank is zero while the compressor is off.</p>' +
-            '<div class="tablewrap"><table><thead><tr><th>From (s)</th><th>Set airflow (kg/s)</th><th>Cooling UA (W/K)</th><th>Compressor</th></tr></thead><tbody>' +
-            runInfo.changes.map(c => '<tr><td>' + value(c.t, 2) + '</td><td>' + String(c.flow) + '</td><td>' +
-            String(c.cooling) + '</td><td>' + (c.on ? 'On': 'Off') + '</td></tr>').join('') + '</tbody></table></div>';
-    } else {
-        changes = '';
+    root.innerHTML = `<div class="va-app">${metals}<div data-desk></div><div class="va-side"><div data-dials></div>${setup(config)}<section class="rigBridge"><strong>Storm Shelter</strong>
+ <p>The compressor supplies air continuously. The tank accumulates mass and energy. Can you close the valve before cooling takes the pressure below 600 kPa?</p>
+ <div>${btn('Reserve test →','reserve')}${btn('Mission data','recordStudy:7')}</div></section></div></div>`;
+    const desk = root.querySelector('[data-desk]');
+    function setEditor(open) {
+      const toggle = root.querySelector('[data-l="edit-conditions"]');
+      const summary = root.querySelector('.va-summary');
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.setAttribute('aria-label',open?'Finish editing test conditions':'Edit test conditions');
+      toggle.textContent=open?'Done':'Edit';
+      root.querySelector('#va-custom').hidden=!open;
+      summary.hidden=open;
+      if (!open) summary.innerHTML=conditionSummary(config);
     }
-    return '<details class="runsetup"><summary>' + color + ' run · Setup and changes</summary><h3>' +
-        runInfo.label + '</h3>' +
-        '<p><strong>' + runOutcome(runInfo) + '</strong>' + (runInfo.resultDetail ? ' · ' + runInfo.resultDetail: '') +
-        '</p>' + goal + settings + changes + '</details>';
-}
-
-// check that both runs have a value before subtracting
-function comparisonTable(pair) {
-    // older runs have the graphs but might be missing energy totals
-    const columns = [];
-    for (const runInfo of pair) {
-        const end = runInfo.rows.at(-1);
-        let peak = - Infinity;
-        let peakPower = - Infinity;
-        for (const row of runInfo.rows) {
-            peak = Math.max(peak, row.T);
-            peakPower = Math.max(peakPower, row.power);
-        }
-        columns.push({
-            ...runInfo.energy,
-            time: end.t,
-            p: end.p,
-            T: end.T,
-            m: end.m,
-            work: end.work,
-            peak: peak,
-            power: peakPower / 1000
-        });
+    function refreshEditor() {
+      const open = !root.querySelector('#va-custom').hidden;
+      root.querySelector('.va-options').outerHTML=setup(config, open);
     }
-    const fields = [
-        ['time', 'Run time (s)', 2],
-        ['p', 'Final pressure (kPa abs)', 2],
-        ['T', 'Final temperature (K)', 2],
-        ['peak', 'Peak temperature (K)', 2],
-        ['m', 'Final mass (kg)', 4],
-        ['volume', 'Receiver volume (m³)', 3],
-        ['efficiency', 'Compressor isentropic efficiency', 3],
-        ['power', 'Peak shaft power (kW)', 3],
-        ['work', 'Shaft work supplied (kJ)', 2],
-        ['enthalpy', 'Incoming enthalpy (kJ)', 2],
-        ['netheat', 'Net heat into receiver (kJ)', 2],
-        ['stored', 'Change in stored energy (kJ)', 2]
-    ];
-    let rows = '';
-    for (const [key, label, digits] of fields) {
-        const blue = columns[0][key];
-        const amber = columns[1][key];
-        let difference = null;
-        if (Number.isFinite(blue) && Number.isFinite(amber)) {
-            difference = amber - blue;
-        }
-        rows += '<tr><th scope="row">' + label + '</th>';
-        for (const number of[blue, amber, difference]) {
-            rows += '<td>' + value(number, digits) + '</td>';
-        }
-        rows += '</tr>';
+    const complete = () => s.flow===1 && !s.vent;
+    const openPort = () => ports.findIndex((_,i)=>!s.links.some(pair=>pair.includes(i)));
+    const wrong = () => s.links.find(pair=>!soundPair(pair));
+    function diagnose() {
+      if (s.vent && s.flow<1) return 'Underfill. Compare mass in and out below. Isolate the dump line and bring the compressor to rated flow.';
+      if (s.vent) return 'Vent open. Close the dump line to retain the charge, then retest.';
+      if (s.flow<1) return 'Low inlet mass. Set the compressor to rated flow and retest.';
+      return 'Charge failed. High initial pressure or discharge temperature can limit flow. Check test conditions or restore Defaults.';
     }
-    let outcome = '<tr><th scope="row">Run outcome</th>';
-    for (const runInfo of pair) {
-        outcome += '<td>' + runOutcome(runInfo) + '</td>';
+    function draw(message = '', bad = false, animate=false) {
+      stop();
+      const next = layout.find(i=>s.slots[i]?.id!==i || s.slots[i].back) ?? -1;
+      const line = openPort(), mismatch=wrong();
+      const good = complete() && verified(s.test);
+      const installed = good && api.kit?.status === 'installed';
+      const step = installed ? 4 : good ? 3 : next !== -1 ? 0 : line !== -1 || mismatch ? 1 : 2;
+      const focus = document.activeElement?.dataset.l;
+      const scroll = desk.querySelector('.va-scroll')?.scrollLeft || 0;
+      let hint;
+      if (installed) hint = 'Installed in VE-01. Editing this module requires retesting and installation.';
+      else if (good) hint = 'Flow verified. Install the circuit in VE–01 or test it on the stand.';
+      else if (s.test) { hint=diagnose(); bad=true; }
+      else if (s.port!==null) hint=portName(s.port)+' selected. '+(s.guide?'Connect to '+portName(s.port^1)+'.':'Choose a second port.')+' Select again to cancel.';
+      else if (s.pick!==null) hint='Fit the '+parts[s.pick].toLowerCase()+(s.guide?' in bay 0'+(s.pick+1):' in the matching bay')+'.';
+      else if (next>=0) {
+        const item=s.slots[next];
+        const taken=s.slots.findIndex(v=>v?.id===next);
+        if (!s.guide) hint='Fit parts by function. Charge through the top row, then split the tank outlet between sampling and venting. Both valves point right.';
+        else if (item?.id===next) hint='Flip the '+parts[next].toLowerCase()+' in bay 0'+(next+1)+' so the arrow points right.';
+        else if (item || taken>=0) hint='Remove the misplaced part in bay 0'+((item?next:taken)+1)+' by selecting it.';
+        else hint='Select the '+parts[next].toLowerCase()+', then bay 0'+(next+1)+'. '+(s.slots.some(Boolean) ? 'You can also connect lit ports.' : 'You can also drag it into place.');
+      } else if (mismatch && s.guide) {
+        hint='Crossed line. Tap '+ports[mismatch[0]][0]+' to detach it, then join '+pairName(mismatch[0]&~1)+'.'; bad=true;
+      } else if (line!==-1) hint=s.guide ? 'Tap two ports to route a hose. Next pair · '+portName(line)+' → '+portName(line^1)+'.' :
+        'Tap two ports per hose. Feed the tank from the check valve. Route the sample left and the dump right.';
+      else hint=s.diagnosed ? 'Run the test again. Compare retained mass against the sealed charge at rated flow.' : 'Run the 10 s circuit test. Check for an unexpected loss of air.';
+      const tray = order.map(i => {
+        const bay = s.slots.findIndex(v => v?.id === i);
+        const lit = s.guide && next === i && s.pick === null;
+        const selected = s.pick === i;
+        return btn(`<span class="va-id">${bay !== -1 ? '✓ Bay 0'+(bay+1) : selected ? 'Selected' : partRoles[i]}</span>` +
+          svg(160, 92, symbol(i), parts[i]) + `<strong>${parts[i]}</strong>`,
+          'part'+i, 'va-part ' + (selected ? 'va-picked' : lit ? 'va-lit' : ''),
+          bay >= 0 ? 'disabled' : `draggable="true" aria-pressed="${selected}"`);
+      }).join('');
+      const r = s.test?.summary;
+      const mass=v=>fmt(1000*v,2);
+      const report = r ? `<div data-test class="${good?'va-success':'va-fault'}">
+        <div class="va-id">${good?'Accepted':'Check charge'} &nbsp; / &nbsp; After 10 s · ${mass(config.flow*10)} g target</div>
+        <div class="va-balance">Δm = ${mass(r.Min)} g in − ${mass(r.Mout)} g out = <b>${mass(r.M-s.test.rows[0].M)} g</b></div>
+        <p>Work ${fmt(r.W)} kJ · Mass residual ${num(r.dm)} kg · Energy residual ${num(r.err)} J</p></div>`:'';
+      const settings = s.diagnosed && step>=2 ? `<div class="va-trim">
+        <div><span>Compressor · ${fmt(1000*config.flow*s.flow)} g/s</span>
+          ${[.5,.75,1].map((v,i)=>btn(v*100+'%', ['half','trim','full'][i],'',`aria-pressed="${s.flow===v}"`)).join('')}</div>
+        <div><span>Dump valve</span>${btn(s.vent?'Open · Close valve':'Closed · Open valve','vent',s.vent?'va-alert':'va-sealed',`aria-pressed="${s.vent}"`)}</div></div>` : '';
+      root.querySelector('[data-dials]').innerHTML=`<div data-states>${gauges(config,s.test)}</div>
+        ${r?`<div class="va-playback">${chargeChart(s.test)}<div>${btn('Replay','replay-test')}<input data-charge type="range" min="0" step="1" max="${s.test.rows.length-1}" value="${s.test.rows.length-1}" aria-label="Review tank charge"></div><output data-rate></output></div>`:''}`;
+      desk.innerHTML = `<div class="va-row va-top"><div>
+          ${good || installed ? `<div class="va-id">${api.kit?.serial ? escape(api.kit.serial) + ' · ' : ''}${installed ? 'Installed' : 'Tested'}</div>` : ''}
+          <h2>Air system assembly</h2></div><div>${btn(s.guide ? 'Hide hints' : 'Hints', 'guide', '', `aria-pressed="${s.guide}" title="Toggle placement and routing hints"`)}${btn('Undo', 'undo','',history.length?'':'disabled')}${btn('Reset', 'reset')}</div>
+        </div>
+        <div class="va-steps">${['Fit parts','Route lines','Test','Install'].map((label,i)=>
+          `<div ${i === step ? 'aria-current="step"' : ''} class="${i < step ? 'va-done' : ''}"><span>${i<step?'✓':'0'+(i+1)}</span>${label}</div>`).join('')}</div>
+        <div class="va-command">
+        <div class="va-note ${bad ? 'vl-fail' : ''}" role="status">${message || hint}</div>
+        <div class="va-row va-bottom"><span class="va-id">${s.slots.filter(Boolean).length}/6 parts &nbsp; · &nbsp; ${s.links.length}/8 lines</span>
+          ${installed ? btn('Browse missions →', 'go:missions', 'va-primary') :
+             good ? btn('Install in VE-01 →', 'install', 'va-primary') :
+             btn('Test circuit · 10 s', 'test', step === 2 ? 'va-primary' : '')}
+        </div>
+        </div>
+        ${step===0 ? `<div class="va-tray">${tray}</div>` : ''}
+        ${manifold(s,next,line)}
+        ${settings}${report}
+        <details><summary>Port map &amp; acceptance criteria</summary>
+          <p>${runspec.map(([name,h],i)=>`<b style="color:${h}">${name}</b> &nbsp; ${pairName(i*4)} &nbsp; / &nbsp; ${pairName(i*4+2)}`).join('<br>')}</p>
+          <p>The preview shows flow through individual parts. Connecting hoses extends the trace from the inlet. A broken path interrupts the supply. Tank dots show density. In a test, the gap between air admitted and net mass gain (Δm) measures air lost.</p>
+          <p>Select a fitted part to remove it. Select an attached port to detach its hose. The filter has no modeled pressure loss. The check valve prevents reverse flow and the sensor stays off during the charge test.</p>
+          <p>With the vent closed and the compressor at 100%, Δm = ∫ ṁᵢₙ dt when there is no relief flow. Temperature and pressure limits can reduce inflow. ΔU = Hᵢₙ − Hₒᵤₜ + Q.</p>
+          <p>Acceptance requires sealed, rated operation, positive mass gain, mass residual below 10⁻⁸ kg and energy residual below 0.01 J in absolute value.</p>
+        </details>`;
+      if (s.test) {
+        frame(s.test.rows.length-1);
+        if(animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) play();
+      } else flowFrame(desk.querySelector('[data-circuit]'),null,{...config,flow:s.flow*config.flow});
+      const viewport=desk.querySelector('.va-scroll');
+      viewport.scrollLeft=scroll;
+      if (focus) desk.querySelector(`[data-l="${focus}"]`)?.focus({preventScroll:true});
+      if (s.guide && viewport.scrollWidth>viewport.clientWidth) {
+        const target=viewport.querySelector('.va-ready')||viewport.querySelector('.va-focus');
+        if(target) viewport.scrollLeft=target.offsetLeft-viewport.clientWidth/2;
+      }
     }
-    outcome += '<td>—</td></tr>';
-    return '<div class="tablewrap"><table><thead><tr><th>Quantity</th><th>Blue</th><th>Amber</th><th>Amber − Blue</th></tr></thead><tbody>' +
-        outcome + rows + '</tbody></table></div>' +
-        (pair.some(runInfo => !runInfo.energy) ? '<p>Older runs show a dash for quantities they did not record.</p>': '');
-}
-
-function compare() {
-    mainView.innerHTML = title('Compare runs') + '<section class="panel" id="comparison"></section>';
-    const box = find('#comparison');
-    if (savedRuns.length < 2) {
-        box.innerHTML = '<h2>Save two runs</h2><p>Use Save run after a Free play or Mission attempt ends. You have ' +
-            savedRuns.length + ' saved.</p>';
-        return
+    function slot(i) {
+      const id = s.pick;
+      if (id === null && !s.slots[i]) return draw('Select a part from the tray first.', true);
+      if (id !== null && s.guide && i !== id) return draw('The ' + parts[id].toLowerCase() + ' fits in bay 0' + (id+1) + '. Select that bay.', true);
+      edit();
+      s.slots[i] = id === null ? null : { id, back: id === 1 || id === 5 };
+      disconnect(i);
+      draw();
     }
-    function picker(selectedRun, position) {
-        let menu = '<select aria-label="Run ' + (position + 1) + '" data-picker="' + position + '">';
-        for (let i = 0; i < savedRuns.length; i++) {
-            menu += '<option value="' + i + '" ';
-            if (i === selectedRun) {
-                menu += 'selected';
-            }
-            menu += '>' + savedRuns[i].label + '</option>';
-        }
-        return menu + '</select>';
+    function disconnect(i) {
+      s.links=s.links.filter(pair=>!pair.some(p=>portBay[p]===i));
     }
-
-    // keep the first run blue and the second one orange
-    const pair = [savedRuns[selection[0]], savedRuns[selection[1]]];
-    const series = [
-        { rows: pair[0].rows, color: '#64baff' },
-        { rows: pair[1].rows, color: '#ffba75' }
-    ];
-
-    let charts = '';
-    for (const [key, label, unit] of metrics) {
-        charts += graph(label, unit, series, 'Time (s)', 't', key);
-    }
-    box.innerHTML = '<div class="actions">Blue ' + picker(selection[0], 0) + ' Amber ' + picker(selection[1], 1) +
-        '</div><div class="charts">' + charts +
-        '</div>' + comparisonTable(pair) +
-        '<div class="runsetups">' + runSetup(pair[0], 'Blue') + runSetup(pair[1], 'Amber') + '</div>';
-    box.querySelectorAll('select').forEach(element => element.onchange = () => {
-        const itemIndex = + element.dataset.picker, other = 1 - itemIndex;
-        if (+ element.value === selection[other]) {
-            selection[other] = selection[itemIndex];
-        }
-        selection[itemIndex] = + element.value;
-        compare()
+    listen('dragstart', e => {
+      const act = e.target.closest('.va-part')?.dataset.l;
+      if (!act) return;
+      s.pick = +act.slice(4);
+      e.dataTransfer.setData('text/plain', act);
     });
-    // keep the best run for each mission. first one wins a tie
-    const winners = new Map();
-    for (const runInfo of savedRuns) {
-        if (!runInfo.success || runInfo.rules !== 2) {
-            continue;
+    listen('dragover', e => {
+      if (e.target.closest('.va-slot')) e.preventDefault();
+    });
+    listen('drop', e => {
+      const target = e.target.closest('.va-slot');
+      if (target && s.pick !== null) {
+        e.preventDefault();
+        slot(+target.dataset.l.slice(4));
+      }
+    });
+    listen('dragend', () => { if (s.pick !== null) draw(); });
+    listen('input', e => {
+      const t = e.target;
+      if (t.hasAttribute('data-charge')) { stop(); frame(+t.value); return; }
+      if (!t.dataset.c) return;
+      edit();
+      if (t.validity.valid) config[t.dataset.c] = t.valueAsNumber;
+      draw(t.validity.valid ? 'Conditions changed. Test the circuit before installation.' : 'Enter a value within the permitted range.', !t.validity.valid);
+    });
+    draw();
+    return act => {
+      const invalid = root.querySelector('input:invalid');
+      if (invalid && ['test','install','bench','edit-conditions'].includes(act)) {
+        setEditor(true);
+        return invalid.reportValidity();
+      }
+      if (act==='board-zoom') {
+        const small = desk.querySelector('.va-scroll').classList.toggle('va-wide-view');
+        const zoom = desk.querySelector('.va-zoom');
+        zoom.setAttribute('aria-pressed',String(!small));
+        zoom.textContent=small?'Zoom in':'Show all';
+        return;
+      }
+      if (act==='replay-test') return play();
+      if (act==='edit-conditions') return setEditor(root.querySelector('#va-custom').hidden);
+      const i = +act.match(/\d+$/)?.[0];
+      if (act.startsWith('part')) {
+        s.port = null;
+        s.pick = s.pick === i ? null : i;
+        return draw();
+      }
+      if (act.startsWith('slot')) return slot(i);
+      if (act.startsWith('flip')) {
+        edit();
+        s.slots[i].back = !s.slots[i].back;
+        disconnect(i);
+        return draw();
+      }
+      if (act.startsWith('port')) {
+        const used=s.links.findIndex(pair=>pair.includes(i));
+        if (used<0 && !available(s,i)) return;
+        s.pick=null;
+        if (used>=0) {
+          if (s.port!==null) return draw('Port occupied. Select your starting port to cancel, then detach the occupied hose.',true);
+          edit(); s.links.splice(used,1);
+        } else if (s.port===null || s.port===i) s.port=s.port===i?null:i;
+        else {
+          const pair=[s.port,i];
+          edit(); s.links.push(pair);
         }
-        const previous = winners.get(runInfo.mission);
-        if (!previous || runInfo.rows.at(-1).work < previous.rows.at(-1).work) {
-            winners.set(runInfo.mission, runInfo);
+        return draw();
+      }
+      if (act==='undo' && history.length) {
+        const {c,...snapshot}=history.pop();
+        edit(false);
+        Object.assign(s,snapshot);
+        config=c;
+        refreshEditor();
+        return draw();
+      }
+      if (['vent','half','trim','full'].includes(act)) {
+        if (act!=='vent' && s.flow==={half:.5,trim:.75,full:1}[act]) return;
+        edit();
+        if (act==='vent') s.vent=!s.vent;
+        else s.flow={half:.5,trim:.75,full:1}[act];
+        return draw();
+      }
+      if (act === 'guide') {
+        s.guide = !s.guide;
+        s.port = s.pick = null;
+        return draw();
+      }
+      if (act === 'reset') {
+        edit();
+        Object.assign(s, blankRig(), { guide: s.guide });
+        return draw();
+      }
+      if (act === 'defaults') {
+        edit();
+        config = { ...Thermo.base };
+        refreshEditor();
+        root.querySelector('[data-l="defaults"]').focus({preventScroll:true});
+        return draw();
+      }
+      if (act === 'test') {
+        if (s.slots.includes(null)) return draw('Fill all six bays before testing.', true);
+        if (s.slots.some((v, j) => v.id !== j))
+          return draw('Incorrect sequence. Fit filter, compressor and check valve above sensor, tank and vent.', true);
+        const back = s.slots.find(v => v.back);
+        if (back) return draw('Reverse flow detected. Flip the ' + parts[back.id].toLowerCase() + ' to point right.', true);
+        if (wrong()) return draw('Crossed line. Detach '+ports[wrong()[0]][0]+' and reconnect '+pairName(wrong()[0]&~1)+'.',true);
+        if (openPort()>=0) return draw('Open connection. Join '+pairName(openPort())+' to continue.', true);
+        s.port = null;
+        s.diagnosed=true;
+        s.test = chargeTest(config,s);
+        if (!complete() || !verified(s.test)) return draw('', false, true);
+        if (api.certify?.(config, s.test.summary) === false) {
+          s.test = null;
+          return draw('The ground test did not confirm this result. Restore defaults and test again.', true);
         }
-    }
-    if (winners.size > 0) {
-        const results = [];
-        for (const runInfo of winners.values()) {
-            results.push(runInfo.label + ' (' + runInfo.rows.at(-1).work.toFixed(2) + ' kJ)');
-        }
-        const section = document.createElement('div');
-        section.className = 'note';
-        section.textContent = 'Lowest energy by mission · ' + results.join(' · ');
-        box.append(section);
-    }
-}
-const questions = {
-    flow:['What does a faster fill cost in temperature?', 'At higher flow, the wall has less time to carry heat away. The hotter air reaches the target sooner and at a lower stored mass.'],
-    volume:['What happens if the crew fits a larger receiver?', 'At the same starting conditions, a larger receiver needs more air to reach the target. With airflow and wall heat conductance fixed, fill time and shaft work scale with volume in this model. Peak temperature is essentially unchanged.'],
-    initial:['How much does a head start help?', 'A precharged receiver already contains more air. The compressor has less filling left to do. The work shown covers this fill only and excludes the earlier precharge.'],
-    efficiency:['Does a more efficient compressor also fill faster?', 'A more efficient compressor needs less shaft work per kilogram and delivers cooler air. At the same target pressure, that cooler tank must hold more air, so the fill takes slightly longer.'],
-    cooling:['What do you gain and give up by cooling the tank?', 'UA measures how easily heat passes through the tank wall. Increasing it removes more heat during the fill. The receiver stays cooler, but it needs more air to reach 400 kPa. The compressor runs longer. Shaft work excludes fan electricity.']
-};
-
-// show one study at a time and keep the others ready
-async function studies() {
-    mainView.innerHTML = title('Investigations') + '<section class="panel"><h2>Five investigations at the same target pressure</h2><p>Each investigation changes one setting across three fills. All other settings use the Free play defaults. Every fill ends at 400 kPa absolute, even if it takes longer than a mission deadline.</p><div class="actions">' +
-        button('sweep', 'Run 15 fills', true) + '</div><div id="results"></div></section>';
-    function results() {
-        if (!studyResults) {
-            return;
-        }
-        const keys = [];
-        const rows = [];
-        for (const result of studyResults) {
-            if (!keys.includes(result.key)) {
-                keys.push(result.key);
-            }
-            if (result.key === studyName) {
-                rows.push(result);
-            }
-        }
-        const first = rows[0];
-        const last = rows.at(-1);
-        const summary = 'From the lowest to highest setting, fill time changes from ' + first.time.toFixed(1) +
-            ' to ' + last.time.toFixed(1) + ' s and peak temperature from ' + first.peak.toFixed(1) +
-            ' to ' + last.peak.toFixed(1) + ' K.';
-
-        let options = '';
-        for (const settingName of keys) {
-            let selected = '';
-            if (settingName === studyName) {
-                selected = 'selected';
-            }
-            options += '<option value="' + settingName + '" ' + selected + '>' + settingLabels[settingName] +
-                '</option>';
-        }
-
-        let charts = '';
-        const chartNames = [['time', 'Fill time', 's'], ['peak', 'Peak temperature', 'K'], ['work', 'Shaft energy', 'kJ']];
-        for (const [key, label, unit] of chartNames) {
-            charts += graph(label, unit, [{ rows, color: '#6dc2ff' }], settingLabels[studyName], 'value', key);
-        }
-
-        let tableRows = '';
-        for (const result of rows) {
-            let setting = String(result.value);
-            if (result.value === labSettings.defaults[studyName]) {
-                setting += ' (baseline)';
-            }
-            tableRows += '<tr><td>' + setting + '</td><td>' + result.time.toFixed(2) + '</td><td>' +
-                result.peak.toFixed(2) + '</td><td>' + result.mass.toFixed(4) + '</td><td>' +
-                result.work.toFixed(2) + '</td></tr>';
-        }
-        find('#results').innerHTML = '<select aria-label="Study parameter" id="studykey">' + options +
-            '</select><h3>' + questions[studyName][0] + '</h3><p>' + summary + ' ' + questions[studyName][1] +
-            '</p><div class="charts">' + charts + '</div><div class="tablewrap"><table><tr><th>' +
-            settingLabels[studyName] + '</th><th>Fill time (s)</th><th>Peak temperature (K)</th><th>Final mass (kg)</th><th>Shaft work (kJ)</th></tr>' +
-            tableRows + '</table></div>';
-        find('#studykey').onchange = e => {
-            studyName = e.target.value;
-            results()
-        };
-    }
-    results();
-    find('#sweep').onclick = async () => {
-        try {
-            find('#sweep').disabled = true;
-            studyResults = await api('studies');
-            if (currentTab === 4) {
-                results();
-                find('#sweep').disabled = false
-            }
-        } catch (e) {
-            notice(e.message);
-            if (currentTab === 4) {
-                find('#sweep').disabled = false
-            }
-        }
+        return draw('',false,true);
+      }
+      if (act === 'bench') return api.bench?.({ ...api.c, ...config });
+      if (act === 'install' && complete() && verified(s.test)) {
+        if (!api.install) return draw('Flow verified. Aircraft installation is available in the full simulator.');
+        api.install();
+        if (desk.isConnected) draw();
+      }
     };
-}
-
-// put each result next to the value it should match
-function validation() {
-    mainView.innerHTML = title('Validation') + '<section class="panel"><h2>Does the model conserve mass and energy?</h2><p>Start with a 30-second fill at the default settings. The tests also include an ideal insulated fill and a separate hose discharge. Each check compares a calculated value with a reference and states how close they must be.</p><div class="actions">' +
-        button('check', 'Run checks', true) + '</div><div id="checks"></div></section>';
-    function display() {
-        if (!checks) {
-            return;
-        }
-        let passed = 0;
-        let rows = '';
-        for (const check of checks) {
-            let statusClass = 'warn';
-            let status = 'Review';
-            if (check.error < check.tolerance) {
-                passed++;
-                statusClass = 'pass';
-                status = 'Pass';
-            }
-
-            // check whether the error is a fraction or has units
-            let difference;
-            let limit;
-            if (check.relative) {
-                difference = (100 * check.error).toExponential(2) + '%';
-                limit = (100 * check.tolerance).toPrecision(2) + '%';
-            } else {
-                difference = check.error.toExponential(2) + ' ' + check.unit;
-                limit = check.tolerance.toExponential(1) + ' ' + check.unit;
-            }
-            rows += '<tr><td><strong>' + check.name + '</strong><p>' + check.reason + '</p></td><td>' +
-                check.model.toPrecision(8) + ' ' + check.unit + '</td><td>' +
-                check.reference.toPrecision(8) + ' ' + check.unit + '</td><td>' +
-                difference + '</td><td>' + limit + '</td><td class="' + statusClass + '">' +
-                status + '</td></tr>';
-        }
-        find('#checks').innerHTML = '<h3>' + passed + ' of ' + checks.length + ' checks within tolerance</h3><p>Errors use the full calculation precision. A pass shows agreement with the stated balance, formula or numerical reference for this case. Predicting a real compressor would also require measured data.</p><div class="tablewrap"><table><tr><th>Check and reasoning</th><th>Simulation</th><th>Reference</th><th>Difference</th><th>Allowed difference</th><th>Result</th></tr>' +
-            rows + '</table></div>';
+  }
+  const quantities = {
+    E: ['Electrical energy', 'kJ'],
+    el: ['Auxiliary load', 'kW'],
+    Out: ['Outgoing enthalpy', 'kJ'],
+    fuelUsed: ['Fuel burned', 'kg'],
+    P: ['Pressure', 'kPa'],
+    T: ['Temperature', 'K'],
+    M: ['Stored mass', 'kg'],
+    W: ['Shaft work', 'kJ'],
+    Q: ['Wall heat', 'kJ'],
+    kw: ['Shaft power', 'kW'],
+    hot: ['Discharge', 'K'],
+    U: ['Internal energy', 'kJ'],
+    H: ['Incoming enthalpy', 'kJ'],
+    S: ['Entropy generated', 'J/K'],
+    mi: ['Inflow', 'kg/s'],
+    mo: ['Outflow', 'kg/s'],
+    payload: ['Payload', 'K'],
+    sampleTime: ['Sampling', 's'],
+    chargeTime: ['Charging', 's'],
+    peakT: ['Peak temperature', 'K'],
+    thrust: ['Thrust', 'N'],
+    fuelRate: ['Fuel rate', 'kg/s'],
+    err: ['Energy residual', 'J'],
+    dm: ['Mass residual', 'kg'],
+  };
+  function rail(title, names, idx) {
+    return `<aside>${kicker(title)}${names.map((name, i) => btn('<span>' + String(i + 1).padStart(2, '0') + '</span>' + escape(name), 'idx' + i, idx === i ? 'vl-active' : '', `aria-pressed="${idx === i}"`)).join('')}</aside>`;
+  }
+  // A walkthrough shortcut overrides the suggested study for one entry.
+  let requestedStudy;
+  function missionContext(focus, kind, index) {
+    if (!focus) return '';
+    const related = focus[kind] === index;
+    const name = escape(focus.name || focus.title || '');
+    return `<div class="vl-context">
+      <strong>${name}</strong><span class="vl-mono">${related ? 'Related ' + kind : 'Independent lab'}</span>
+      ${btn('Mission data →', 'recordStudy:'+(globalThis.ExamCases?.find(c=>c.name===focus.name)?.id||7))}</div>`;
+  }
+  function investigations({ root, api, listen }) {
+    const { studies } = Evidence;
+    const next = requestedStudy ?? api.focus?.study;
+    requestedStudy = undefined;
+    if (Number.isInteger(next) && studies[next]) studyIdx = next;
+    let runs,
+      key,
+      series,
+      chart,
+      instant = 0,
+      custom = false;
+    function point(n) {
+      instant = n;
+      const vals = series.map((pts) => pts[Math.min(pts.length - 1, n)]);
+      const x = chart.X(vals[0][0]);
+      root.querySelector('[data-cursor]').innerHTML =
+        `<path d="M${x} 26V240" stroke="#bdbfc1" stroke-dasharray="3 3"/>` +
+        vals
+          .map(
+            ([t, v], i) =>
+              `<circle cx="${chart.X(t)}" cy="${chart.Y(v)}" r="5" fill="${colors[i]}" stroke="#090a0b" stroke-width="2"/>`,
+          )
+          .join('');
+      root.querySelector('[data-seek]').value = n;
+      root.querySelector('[data-t]').textContent = fmt(vals[0][0]) + ' s';
+      vals.forEach(
+        ([, v], i) =>
+          (root.querySelector('[data-v="' + i + '"]').textContent = num(v) + ' ' + quantities[key][1]),
+      );
     }
-    display();
-    find('#check').onclick = async () => {
-        try {
-            checks = await api('validation');
-            if (currentTab === 5) {
-                display()
-            }
-        } catch (e) {
-            notice(e.message)
-        }
-    };
-}
+    function plot() {
+      series = runs.map((r) => r.rows.map((d) => [d.time, d[key]]));
+      chart = graph(series, 'Time · s', quantities[key].join(' · '), { cursor: true });
+      root.querySelector('[data-chart]').innerHTML = chart.html;
+      point(instant);
+    }
+    function draw(reset = true) {
+      const st = studies[studyIdx];
+      if (reset) {
+        runs = st.runs;
+        custom = false;
+        key = { eta: 'W', ua: 'T', alt: 'thrust', cooling: 'payload' }[st.key] || 'P';
+      }
+      const label = (v) => num(v) + ' ' + escape(st.unit);
+      const columns = [
+        'P',
+        'T',
+        'M',
+        'peakT',
+        'W',
+        'Q',
+        'chargeTime',
+        ...(st.key === 'alt' ? ['thrust', 'fuelRate'] : []),
+        ...(st.key === 'cooling' ? ['payload', 'sampleTime'] : []),
+      ];
+      const choices = Object.keys(quantities).filter((k) => Number.isFinite(runs[0].rows[0][k]));
+      const f = fields[st.key];
+      const sorted = [...runs].sort((a, b) => a.value - b.value),
+        low = sorted[0],
+        high = sorted.at(-1);
+      const delta = high.summary.P - low.summary.P;
+      const comparison = custom
+        ? `<p>From ${label(low.value)} to ${label(high.value)}, final pressure changed by ${fmt(delta)} kPa and shaft work changed by ${fmt(high.summary.W - low.summary.W)} kJ. Check the inflow trace for any regulator cutback.</p>`
+        : '';
 
-async function boot() {
-    try {
-        labSettings = await api('setup');
-        // wait for the settings before adding the tabs
-        const nav = find('nav');
-        let tabButtons = '';
-        for (const tabName of tabs) {
-            tabButtons += '<button>' + tabName + '</button>';
+      instant = runs[0].rows.length - 1;
+      root.innerHTML = `${missionContext(api.focus, 'study', studyIdx)}<div class="vl-layout">${rail(
+        'Controlled studies',
+        studies.map((s) => s.title),
+        studyIdx,
+      )}<div class="vl-panel">
+        <div class="vl-row"><div><h2>${escape(st.title)}</h2></div>
+        <select aria-label="History quantity" data-measure>${choices.map((k) => `<option value="${k}" ${k === key ? 'selected' : ''}>${quantities[k].join(' · ')}</option>`).join('')}</select></div><p>${escape(st.description)}</p>
+        <div class="vl-legend">${runs.map((r, i) => `<span>${swatch(i)}${label(r.value)} <b data-v="${i}"></b></span>`).join('')}</div>
+        <div data-chart></div><div class="vl-seek">${kicker(custom ? 'Browser sweep' : runs[0].bench ? 'Test stand' : 'Cruise')}<input type="range" min="0" max="${instant}" step="1" aria-label="Inspect a time" data-seek><output data-t></output></div>
+        <div class="vl-row">${kicker('Final readings')}${btn('Export CSV ↓', 'csv')}</div>
+        ${runs[0].bench && ['tested', 'installed'].includes(api.kit?.status) ? '<p>Choosing “Set up” replaces your current assembly settings. Repeat the flow test to verify your new configuration.</p>' : ''}
+        ${table(
+          ['Input', ...columns.map((k) => quantities[k].join('<br>')), ...(runs[0].bench ? ['Repeat'] : [])],
+          runs.map((r, i) => [
+            swatch(i) + label(r.value),
+            ...columns.map((k) => fmt(r.summary[k], ['M', 'fuelRate'].includes(k) ? 5 : 2)),
+            ...(r.bench ? [btn('Set up →', 'load' + i)] : []),
+          ]),
+        )}
+        ${comparison}<div class="vl-note">${custom ? 'Original study · ' : ''}${escape(st.interpretation)}</div>
+        ${
+          f
+            ? `<div class="vl-row vl-sweep">${kicker('Set three values · ' + escape(st.unit))}${runs
+                .slice(0, 3)
+                .map(
+                  (r, i) =>
+                    `<input aria-label="Condition ${i + 1}" data-val type="number" step="any" min="${f[2]}" max="${f[3]}" required title="${f[2]} – ${f[3]}" value="${r.value}">`,
+                )
+                .join('')}${btn('Run sweep', 'sweep', 'vl-main')}${btn('Restore', 'restore')}</div>`
+            : ''
         }
-        nav.innerHTML = tabButtons;
-        for (let tabIndex = 0; tabIndex < nav.children.length; tabIndex++) {
-            nav.children[tabIndex].onclick = function () {
-                openTab(tabIndex);
+        ${st.key==='flow'?linkedExperiment(api,7,([added])=>{
+          if(runs.some(r=>+r.value<=0))return '';
+          const times=runs.map(r=>fmt(added/(+r.value)/60,1)+' min at '+fmt(+r.value*1000,2)+' g/s');
+          return `You admitted ${added} kg. At constant flow, t = Δm / ṁ gives ${times.join(', ')}. These are ideal times. The ground regulator limits pressure well below the shelter rating.`;
+        }):''}
+        <details><summary>Controlled inputs and solver settings</summary><p>Time step ${num(runs[0].dt)} s · ${runs[0].bench ? 'ground power' : 'speed ' + num(runs[0].speed) + ' m/s'} · fan ${fmt(runs[0].u.fan)} · sensor ${runs[0].u.sensor ? 'on' : 'off'}</p>
+        ${table(
+          ['Fixed parameter', 'Value', 'Unit'],
+          Object.entries(fields)
+            .filter(([k]) => k !== st.key && k !== 'alt')
+            .map(([k, v]) => [v[0], num(runs[0].c[k]), v[1]]),
+        )}</details>
+        </div></div>`;
+      plot();
+    }
+    listen('input', (e) => {
+      if (e.target.hasAttribute('data-measure')) {
+        key = e.target.value;
+        plot();
+      }
+      if (e.target.hasAttribute('data-seek')) point(+e.target.value);
+    });
+    function inspectPoint(e) {
+      if (!e.target.hasAttribute('data-plot')) return;
+      if (e.type === 'pointerdown' && e.pointerType !== 'mouse') e.target.setPointerCapture(e.pointerId);
+      const box = e.target.getBoundingClientRect();
+      point(
+        Math.max(
+          0,
+          Math.min(
+            series[0].length - 1,
+            Math.round(((e.clientX - box.left) / box.width) * (series[0].length - 1)),
+          ),
+        ),
+      );
+    }
+    listen('pointerdown', inspectPoint);
+    listen('pointermove', inspectPoint);
+    draw();
+    return (act) => {
+      const st = studies[studyIdx];
+      if (act.startsWith('idx')) {
+        studyIdx = +act.slice(3);
+        draw();
+      }
+      if (act.startsWith('load')) {
+        config = { ...api.c, ...runs[+act.slice(4)].c };
+        rig.test = null;
+        api.invalidate?.();
+        api.go('assembly');
+      }
+      if (act === 'restore') draw();
+      if (act === 'sweep') {
+        const inputs = Array.from(root.querySelectorAll('[data-val]'));
+        if (inputs.some((t) => !t.reportValidity())) return;
+        runs = inputs.map((t) => ({ ...simulate(st.runs[0], { [st.key]: +t.value }), value: +t.value }));
+        custom = true;
+        draw(false);
+      }
+      if (act === 'csv') {
+        const cols = Object.keys(quantities).filter((k) => Number.isFinite(runs[0].rows[0][k]));
+        csv(st.key, [
+          [st.key + ' ' + st.unit, 'Time s', ...cols.map((k) => quantities[k].join(' '))],
+          ...runs.flatMap((r) => r.rows.map((d) => [r.value, d.time, ...cols.map((k) => d[k])])),
+        ]);
+      }
+    };
+  }
+  function validation({ root, api }) {
+    let tests = [...Evidence.tests];
+    function draw() {
+      const passes = tests.filter((t) => t.pass).length;
+      root.innerHTML = `<div class="vl-panel"><div class="vl-row"><div><h2>Conservation &amp; accuracy</h2></div>
+        <div class="vl-actions">${btn('Export CSV ↓', 'export')}${btn('Compare browser to Python', 'parity', 'vl-main')}</div></div>
+        ${MissionChecks.panel(api)}<p>Open a check to see what it measures. Compare one run from each study with the Python results.</p>
+        <div class="vl-row">${tag(passes === tests.length, passes + ' / ' + tests.length + ' passed')}${kicker('Python checks' + (tests.length > Evidence.tests.length ? ' + browser replay' : ''))}</div>
+        ${table(
+          ['Check', 'Computed', 'Reference', 'Error', 'Tolerance', 'Unit', 'Result'],
+          tests.map((t) => [
+            `<details><summary>${escape(t.name)}</summary><p>${escape(t.description)}</p></details>`,
+            ...[t.actual, t.expected, t.error, t.tolerance].map((v) =>
+              Number.isFinite(v) ? fmt(v, 8) : escape(v),
+            ),
+            escape(t.unit),
+            tag(t.pass),
+          ]),
+        )}
+        <div class="vl-note">The tank has no moving boundary. Its compressor work arrives through inlet enthalpy. Adding shaft work to the tank balance a second time would inflate the stored energy.</div>
+        </div>`;
+    }
+    draw();
+    return (act) => {
+      if (act === 'parity') {
+        tests = Evidence.studies
+          .map((st) => {
+            const ref = st.runs[0],
+              trial = simulate(ref);
+            let error = 0,
+              where = 'all sampled channels';
+            const keys = ['P', 'T', 'M', 'W', 'Q', 'U', 'S', 'thrust', 'fuelRate', 'payload'];
+            ref.rows.forEach((d, i) => {
+              const r = trial.rows[i];
+              for (const k of keys) {
+                const delta =
+                  r && Math.abs(r.time - d.time) < 1e-6
+                    ? Math.abs(r[k] - d[k]) / Math.max(1, Math.abs(d[k]))
+                    : Infinity;
+                if (!Number.isFinite(delta) || delta > error) {
+                  error = delta;
+                  where = k + ' at ' + d.time + ' s';
+                }
+              }
+            });
+            const tolerance = 1e-6;
+            return {
+              name: 'Browser · ' + st.title,
+              actual: error,
+              expected: 0,
+              error,
+              tolerance,
+              unit: 'scaled',
+              pass: error <= tolerance,
+              description:
+                'Largest |JS − Python| / max(1, |Python|) across P, T, m, work, heat, U, entropy generation, thrust, fuel rate and payload temperature in displayed SI units. Peak at ' +
+                where +
+                '. Both solvers use the same equations. This checks implementation agreement.',
             };
-        }
-        openTab(0)
-    } catch (e) {
-        notice(e.message)
+          })
+          .concat(Evidence.tests);
+        draw();
+      }
+      if (act === 'export') {
+        const keys = ['name', 'actual', 'expected', 'error', 'tolerance', 'unit', 'pass', 'description'];
+        csv('verification', [keys, ...tests.map((t) => keys.map((k) => t[k]))]);
+      }
+    };
+  }
+  // Supplemental course experiments. cp, cv and R are in kJ/(kg K).
+  const R = 0.287,
+    cv = 0.718,
+    cp = 1.005,
+    k = cp / cv;
+  const span = (a, b, fn) => Array.from({ length: 65 }, (_, i) => fn(a + ((b - a) * i) / 64));
+  function airPath(states, exponents) {
+    const pts = [];
+    for (let i = 0; i < exponents.length; i++) {
+      const [p, v] = states[i],
+        [p2, v2] = states[(i + 1) % states.length];
+      if (v === v2 || exponents[i] === null) pts.push([v, p], [v2, p2]);
+      else pts.push(...span(v, v2, (x) => [x, p * (v / x) ** exponents[i]]));
     }
-}
-boot();
+    const nodes = states.map(([p, v], i) => [v, p, i + 1]);
+    return (
+      graph([pts], 'Specific volume · m³/kg', 'Pressure · kPa', { nodes }).html +
+      table(
+        ['State', 'P · kPa', 'v · m³/kg', 'T · K'],
+        states.map(([p, v], i) => [i + 1, fmt(p), num(v), fmt((p * v) / R)]),
+      )
+    );
+  }
+  function phPath(states) {
+    const nodes = states.map(([name, p, h], i) => [h, p, i + 1]);
+    return (
+      graph([[...nodes, nodes[0]]], 'Enthalpy · kJ/kg', 'Pressure · kPa', { nodes }).html +
+      table(
+        ['State', 'P · kPa', 'h · kJ/kg'],
+        states.map(([name, p, h], i) => [i + 1 + ' · ' + name, fmt(p), fmt(h)]),
+      )
+    );
+  }
+  const stations = [
+    {
+      name: 'Piston cylinder',
+      title: 'Polytropic compression',
+      goal: 'Reach 600 kPa or more while keeping the charge below 390 K.',
+      inputs: [
+        ['Polytropic index n', 1, 1.6, 0.01, 1.35],
+        ['Volume ratio', 1.1, 10, 0.1, 3],
+      ],
+      model(n, r) {
+        const p = 100 * r ** n,
+          v = (R * 300) / 100,
+          t = 300 * r ** (n - 1);
+        const w = n === 1 ? -300 * R * Math.log(r) : ((p * v) / r - 100 * v) / (1 - n),
+          q = cv * (t - 300) + w;
+        const x = 40 + 500 / r;
+        const piston = svg(
+          790,
+          112,
+          `<defs><pattern id="vl-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><path d="M0 0V7" stroke="#8c9195" stroke-width="2"/></pattern></defs>
+          <g transform="translate(70 8)" fill="none" stroke="#dbddde">
+          <path d="M550 18H40V78H550V85H33V11H550Z" fill="url(#vl-hatch)"/>
+          <path d="M38 48H631" stroke="#616569" stroke-dasharray="10 3 2 3"/>
+          <path d="M540 14V87" stroke-dasharray="4 4" stroke="#929597"/>
+          <rect x="41" y="19" width="${x - 41}" height="58" stroke="none" fill="#fff" fill-opacity="${0.1 + Math.min(0.36, (t - 300) / 1100)}"/>
+          <path d="M${x} 41H603L607 45V51L603 55H${x}Z" fill="#343639"/>
+          <rect x="${x}" y="19" width="19" height="58" fill="#e2e4e6"/>
+          <path d="M${x + 4} 20v56M${x + 8} 20v56" stroke="#25282b" stroke-width="2"/>
+          <path d="M609 22H563M572 14L563 22 572 30" stroke-width="2"/>
+          <path d="M40 92H540M40 86V98M540 86V98M${x} 86V98"/>
+          ${Array.from({length: 49}, (_, i) => `<path d="M${50 + i * 10} 92v${i % 5 === 4 ? 6 : 3}" stroke="#86898c"/>`).join('')}</g>`,
+          'Piston position proportional to final gas volume',
+        );
+        return [
+          p >= 600 && t < 390,
+          [
+            ['Final P', fmt(p), 'kPa'],
+            ['Final T', fmt(t), 'K'],
+            ['Work by air', fmt(w), 'kJ'],
+            ['Heat in', fmt(q), 'kJ'],
+          ],
+          piston +
+            airPath(
+              [
+                [100, v],
+                [p, v / r],
+              ],
+              [n],
+            ),
+          'PVⁿ = constant · W = ∫P dV · Q = m cᵥ ΔT + W',
+          'One kilogram of ideal air moves quasi-statically. At n = 1 the temperature stays constant and W = −mRT ln r. Raise n toward 1.400 to approach reversible adiabatic compression.',
+        ];
+      },
+    },
+    {
+      name: 'Spring & stops',
+      title: 'Two-stage expansion',
+      goal: 'Reach the stops and raise pressure to 240–260 kPa.',
+      inputs: [
+        ['Final temperature · K', 300, 1100, 5, 600],
+        ['Spring slope · kPa/m³', 0, 300, 5, 100],
+        ['Stop volume · m³', 1, 1.6, 0.01, 1.2],
+      ],
+      model(t, a, stop) {
+        const v0 = (R * 300) / 100,
+          b = 100 - a * v0;
+        const vs = a === 0 ? (R * t) / 100 : (Math.sqrt(b * b + 4 * a * R * t) - b) / (2 * a);
+        const v = Math.min(vs, stop),
+          pf = (R * t) / v,
+          ps = 100 + a * (v - v0),
+          w = ((ps + 100) * (v - v0)) / 2;
+        const path = [
+          [100, v0],
+          [ps, v],
+        ];
+        if (vs > stop) path.push([pf, v]);
+        return [
+          vs >= stop && pf >= 240 && pf <= 260,
+          [
+            ['Final P', fmt(pf), 'kPa'],
+            ['Work out', fmt(w), 'kJ'],
+            ['Heat in', fmt(cv * (t - 300) + w), 'kJ'],
+            ['Stop', vs >= stop ? 'Engaged' : 'Clear'],
+          ],
+          airPath(path, vs > stop ? [null, null] : [null]),
+          'P = 100 + a(V − V₁) · W = ½(P₁ + Pₛ)(V − V₁)',
+          'One kilogram of ideal air heats against a linear spring. Before contact the gas pressure balances the load. After contact, fixed volume forces the remaining heat entirely into internal energy. Zero slope gives a constant-pressure first stage.',
+        ];
+      },
+    },
+    {
+      name: 'Gas cycles',
+      title: 'Air-standard comparison',
+      goal: 'Exceed 48% thermal efficiency and deliver at least 350 kJ/kg.',
+      inputs: [
+        ['Cycle', ['Otto', 'Diesel', 'Stirling'], 0],
+        ['Compression ratio', 5, 18, 0.5, 7],
+        ['Peak temperature · K', 1200, 1900, 10, 1400],
+      ],
+      model(cycle, r, t) {
+        const v = (R * 300) / 100,
+          a = v / r,
+          ts = 300 * r ** (k - 1),
+          p = 100 * r ** k;
+        let states, exps, qin, qout;
+        if (cycle === 2) {
+          states = [
+            [100, v],
+            [100 * r, a],
+            [(R * t) / a, a],
+            [(R * t) / v, v],
+          ];
+          exps = [1, null, 1, null];
+          qin = R * t * Math.log(r);
+          qout = R * 300 * Math.log(r);
+        } else {
+          const c = cycle ? t / ts : 1,
+            te = t * (c / r) ** (k - 1);
+          states = [
+            [100, v],
+            [p, a],
+            [(R * t) / (a * c), a * c],
+            [(R * te) / v, v],
+          ];
+          exps = [k, cycle ? 0 : null, k, null];
+          qin = (cycle ? cp : cv) * (t - ts);
+          qout = cv * (te - 300);
+        }
+        const w = qin - qout,
+          eta = w / qin;
+        return [
+          eta > 0.48 && w >= 350,
+          [
+            ['Heat input', fmt(qin), 'kJ/kg'],
+            ['Net work', fmt(w), 'kJ/kg'],
+            ['Efficiency', fmt(eta * 100), '%'],
+            ['Carnot', fmt(100 * (1 - 300 / t)), '%'],
+          ],
+          airPath(states, exps),
+          'η = 1 − qₒᵤₜ / qᵢₙ · ηCarnot = 1 − Tₗ / Tₕ',
+          [
+            'Otto adds heat at constant volume. Compression and expansion are isentropic.',
+            'Diesel adds heat at constant pressure. The cutoff ratio equals T₃/T₂.',
+            'Stirling uses isothermal compression and expansion. Perfect internal regeneration supplies the constant-volume heating, giving the Carnot limit.',
+          ][cycle] + ' Ideal air with constant specific heats.',
+        ];
+      },
+    },
+    {
+      name: 'Brayton',
+      title: 'Recuperated gas turbine',
+      goal: 'Generate 280 kJ/kg or more at over 40% efficiency.',
+      inputs: [
+        ['Pressure ratio', 2, 20, 0.5, 8],
+        ['Recuperator effectiveness', 0, 1, 0.01, 0.25],
+        ['Turbine efficiency', 0.75, 1, 0.01, 0.88],
+      ],
+      model(r, e, et) {
+        const a = r ** (R / cp),
+          t2 = 300 * (1 + (a - 1) / 0.85),
+          t3 = 1400,
+          t4 = t3 * (1 - et * (1 - 1 / a));
+        const regen = e * Math.max(0, t4 - t2),
+          q = cp * (t3 - t2 - regen),
+          w = cp * (t3 - t4 - t2 + 300),
+          eta = w / q;
+        const states = [
+          [100, 300],
+          [100 * r, t2],
+          [100 * r, t3],
+          [100, t4],
+        ];
+        const s = states.map(([p, t]) => [cp * Math.log(t / 300) - R * Math.log(p / 100), t]);
+        const pts = [
+          s[0],
+          s[1],
+          ...span(t2, t3, (t) => [cp * Math.log(t / 300) - R * Math.log(r), t]),
+          s[3],
+          ...span(t4, 300, (t) => [cp * Math.log(t / 300), t]),
+        ];
+        return [
+          w >= 280 && eta > 0.4,
+          [
+            ['Net work', fmt(w), 'kJ/kg'],
+            ['Recuperated', fmt(cp * regen), 'kJ/kg'],
+            ['Heat input', fmt(q), 'kJ/kg'],
+            ['Efficiency', fmt(eta * 100), '%'],
+          ],
+          graph([pts], 'Entropy change · kJ/(kg K)', 'Temperature · K', {
+            nodes: s.map((p, i) => [...p, i + 1]),
+          }).html +
+            table(
+              ['State', 'P · kPa', 'T · K'],
+              states.map(([p, t], i) => [i + 1, p, fmt(t)]),
+            ),
+          'ΔTᵣ = ε max(T₄ − T₂, 0) · qᵢₙ = cₚ(T₃ − T₂ − ΔTᵣ)',
+          'Ideal air with a compressor efficiency of 0.85 and no pressure loss. The recuperator preheats the air to ' +
+            fmt(t2 + regen) +
+            ' K. Hot exhaust can reduce external heating but leaves net work unchanged. Straight compression and expansion lines connect end states.',
+        ];
+      },
+    },
+    {
+      name: 'Intercooling',
+      title: 'Two-stage air supply',
+      goal: 'Compress air from 100 to 900 kPa with less than 275 kJ/kg and discharge below 460 K.',
+      inputs: [
+        ['Interstage pressure · kPa', 120, 800, 5, 550],
+        ['Intercooler effectiveness', 0, 1, 0.01, 0.55],
+        ['Stage efficiency', 0.7, 1, 0.01, 0.85],
+      ],
+      model(p, e, eta) {
+        const factor = (r) => 1 + (r ** (R / cp) - 1) / eta,
+          t2 = 300 * factor(p / 100),
+          t3 = t2 - e * (t2 - 300),
+          t4 = t3 * factor(900 / p);
+        const w = cp * (t2 - 300 + t4 - t3),
+          single = cp * 300 * (factor(9) - 1),
+          q = cp * (t2 - t3);
+        const states = [
+          [100, 300],
+          [p, t2],
+          [p, t3],
+          [900, t4],
+        ];
+        const curve = span(100, 900, (x) => {
+          const u = 300 * factor(x / 100),
+            v = u - e * (u - 300);
+          return [x, cp * (u - 300 + v * (factor(900 / x) - 1))];
+        });
+        return [
+          w < 275 && t4 < 460,
+          [
+            ['Work in', fmt(w), 'kJ/kg'],
+            ['Heat removed', fmt(q), 'kJ/kg'],
+            ['Single stage', fmt(single), 'kJ/kg'],
+            ['Discharge', fmt(t4), 'K'],
+          ],
+          graph([curve], 'Interstage pressure · kPa', 'Total work · kJ/kg', { nodes: [[p, w, '×']] }).html +
+            table(
+              ['State', 'P · kPa', 'T · K'],
+              states.map(([x, t], i) => [i + 1, x, fmt(t)]),
+            ),
+          'T₃ = T₂ − ε(T₂ − 300) · w = cₚ(T₂ − T₁ + T₄ − T₃)',
+          'The cooler rejects heat to a 300 K reservoir without pressure loss. With perfect intercooling and matched efficiencies, equal pressure ratios minimize compression work. The cross marks the selected pressure.',
+        ];
+      },
+    },
+    {
+      name: 'Steam power',
+      title: 'Rankine ground power',
+      goal: 'Deliver at least 550 kJ/kg with an exhaust quality above 0.82.',
+      inputs: [
+        ['Boiler · kPa', [1000, 2000, 3000], 1],
+        ['Condenser · kPa', [5, 10, 20], 1],
+        ['Turbine efficiency', 0.8, 1, 0.01, 0.88],
+      ],
+      model(a, b, eta) {
+        const high = [1000, 2000, 3000][a],
+          low = [5, 10, 20][b];
+        const [h3, s3] = [
+          [2778.08, 6.5864],
+          [2799.51, 6.3408],
+          [2804.14, 6.1869],
+        ][a];
+        const [vf, hf, hfg, sf, sfg] = [
+          [0.001005, 137.79, 2423.66, 0.4763, 7.9187],
+          [0.00101, 191.81, 2392.82, 0.6492, 7.501],
+          [0.001017, 251.38, 2358.33, 0.8319, 7.0766],
+        ][b];
+        const wp = vf * (high - low),
+          h2 = hf + wp,
+          h4s = hf + (hfg * (s3 - sf)) / sfg,
+          wt = eta * (h3 - h4s),
+          h4 = h3 - wt,
+          x = (h4 - hf) / hfg,
+          w = wt - wp;
+        return [
+          w >= 550 && x > 0.82,
+          [
+            ['Pump input', fmt(wp), 'kJ/kg'],
+            ['Exhaust quality', fmt(x, 4)],
+            ['Net work', fmt(w), 'kJ/kg'],
+            ['Efficiency', fmt((100 * w) / (h3 - h2)), '%'],
+          ],
+          phPath([
+            ['Pump inlet', low, hf],
+            ['Boiler inlet', high, h2],
+            ['Turbine inlet', high, h3],
+            ['Condenser inlet', low, h4],
+          ]),
+          'w<sub>p</sub> = v<sub>f</sub> ΔP · x<sub>4s</sub> = (s₃ − s<sub>f</sub>) / s<sub>fg</sub> · h₄ = h₃ − η<sub>t</sub>(h₃ − h<sub>4s</sub>)',
+          'Saturated vapor enters the turbine. Saturated liquid feeds the ideal pump. Lower condenser pressure can raise net work while leaving the exhaust wetter. Straight lines join states from course water Table B.1.2.',
+        ];
+      },
+    },
+    {
+      name: 'Refrigeration',
+      title: 'R-134a cold loop',
+      goal: 'Supply at least 5 kW of cooling with under 1.35 kW of shaft power.',
+      inputs: [
+        ['Cooling demand · kW', 0.5, 8, 0.25, 3],
+        ['Compressor efficiency', 0.55, 1, 0.01, 0.8],
+      ],
+      model(load, eta) {
+        const h1 = 392.28,
+          h2s = 420.25 + ((431.24 - 420.25) * (1.7319 - 1.7148)) / (1.7494 - 1.7148);
+        const h2 = h1 + (h2s - h1) / eta,
+          h3 = 249.1 + ((256.54 - 249.1) * (1000 - 887.6)) / (1017 - 887.6);
+        const m = load / (h1 - h3),
+          w = m * (h2 - h1),
+          x = (h3 - 186.72) / 205.56;
+        return [
+          load >= 5 && w < 1.35,
+          [
+            ['Mass rate', fmt(m, 4), 'kg/s'],
+            ['Power', fmt(w), 'kW'],
+            ['Cooling COP', fmt(load / w)],
+            ['Heating COP', fmt(1 + load / w)],
+          ],
+          phPath([
+            ['Suction', 201.7, h1],
+            ['Discharge', 1000, h2],
+            ['Condenser exit', 1000, h3],
+            ['Valve exit', 201.7, h3],
+          ]),
+          'h₄ = h₃ · COP = (h₁ − h₄) / (h₂ − h₁) · Q̇ₕ = ' + fmt(load + w) + ' kW',
+          'Vapor enters at saturation at −10 °C. At 1 MPa, interpolate h₂ₛ at s₁ between 40 and 50 °C and interpolate saturated liquid h₃ between 887.6 and 1017 kPa. Throttling gives x₄ = ' +
+            fmt(x, 4) +
+            '. Straight lines join states from Tables B.5.1 and B.5.2.',
+        ];
+      },
+    },
+    {
+      name: 'Air mixing',
+      title: 'Adiabatic mixing chamber',
+      goal: 'Deliver 320–340 K air while destroying less than 10 kW of exergy.',
+      inputs: [
+        ['Hot flow fraction', 0, 1, 0.01, 0.5],
+        ['Hot inlet · K', 350, 650, 5, 480],
+        ['Cold inlet · K', 250, 315, 5, 280],
+      ],
+      model(x, h, c) {
+        const mix = (f) => f * h + (1 - f) * c,
+          temp = mix(x);
+        const entropy = (f) => cp * (f * Math.log(mix(f) / h) + (1 - f) * Math.log(mix(f) / c));
+        const destroyed = 300 * entropy(x);
+        return [
+          temp >= 320 && temp <= 340 && destroyed < 10,
+          [
+            ['Outlet', fmt(temp), 'K'],
+            ['Entropy produced', fmt(1000 * entropy(x)), 'W/K'],
+            ['Lost work', fmt(destroyed), 'kW'],
+            ['Outlet flow', 1, 'kg/s'],
+          ],
+          graph(
+            [span(0, 1, (f) => [f, 300 * entropy(f)])],
+            'Hot stream mass fraction',
+            'Exergy destruction · kW',
+            { nodes: [[x, destroyed, '×']] },
+          ).html +
+            table(
+              ['Stream', 'Flow · kg/s', 'T · K', 'Enthalpy flow · kW'],
+              [
+                ['Hot', fmt(x), h, fmt(x * cp * h)],
+                ['Cold', fmt(1 - x), c, fmt((1 - x) * cp * c)],
+                ['Mixed', 1, fmt(temp), fmt(cp * temp)],
+              ],
+            ),
+          'T₃ = xT₁ + (1 − x)T₂ · Ė<sub>D</sub> = T₀ Ṡ<sub>gen</sub>',
+          'Two ideal-air streams at equal pressure mix without heat loss or work. Total flow is 1 kg/s. Sum the entropy flows relative to both inlets using cₚ ln(T₃/Tᵢ). Mixing conserves enthalpy but destroys work potential at a 300 K reference temperature.',
+        ];
+      },
+    },
+    {
+      name: 'Vacuum fill',
+      title: 'Insulated receiver',
+      goal: 'Reach 390–410 kPa with a final temperature under 420 K.',
+      inputs: [
+        ['Supply temperature · K', 260, 340, 5, 305],
+        ['Duration · s', 1, 180, 1, 70],
+        ['Initial pressure · kPa', 0, 200, 5, 0],
+      ],
+      model(tin, time, p0) {
+        const v = 0.1,
+          m0 = (p0 * v) / (R * 300),
+          step = 0.004,
+          rate = (R * k * tin * step) / v,
+          limit = (500 - p0) / rate;
+        const duration = Math.min(limit, time),
+          m = m0 + step * duration,
+          p = p0 + duration * rate,
+          t = (p * v) / (R * m);
+        const line = span(0, 180, (u) => [u, Math.min(500, p0 + u * rate)]);
+        return [
+          p >= 390 && p <= 410 && t < 420,
+          [
+            ['Pressure', fmt(p), 'kPa'],
+            ['Final T', fmt(t), 'K'],
+            ['Final mass', fmt(m, 4), 'kg'],
+            ['Charge time', fmt(duration), 's'],
+          ],
+          graph([line], 'Time · s', 'Tank pressure · kPa', { nodes: [[time, p, '×']] }).html,
+          'm₂ cᵥ T₂ = m₁ cᵥ T₁ + mᵢₙ cₚ Tᵢₙ · T₂ = kTᵢₙ for vacuum',
+          'A regulated 500 kPa line admits 0.004 kg/s into an insulated 0.1 m³ tank until pressures match. Any initial gas starts at 300 K. Vacuum has zero mass and no defined temperature. The filling gas carries flow work, so the final gas can be hotter than the supply.',
+        ];
+      },
+    },
+    {
+      name: 'Air cooling',
+      title: 'Reversed Brayton cycle',
+      goal: 'Supply over 35 kJ/kg of refrigeration with a COP above 0.50.',
+      inputs: [
+        ['Pressure ratio', 4, 12, 0.1, 5],
+        ['Compressor efficiency', 0.7, 1, 0.01, 0.82],
+        ['Expander efficiency', 0.75, 1, 0.01, 0.84],
+      ],
+      model(r, ec, et) {
+        const factor = r ** (R / cp),
+          t1 = 250,
+          t2 = t1 * (1 + (factor - 1) / ec),
+          t3 = 310,
+          t4 = t3 * (1 - et * (1 - 1 / factor));
+        const w = cp * (t2 - t1 - (t3 - t4)),
+          q = cp * (t1 - t4),
+          cop = q / w;
+        const states = [
+          [100, t1],
+          [100 * r, t2],
+          [100 * r, t3],
+          [100, t4],
+        ];
+        const s = states.map(([p, t]) => [cp * Math.log(t / t1) - R * Math.log(p / 100), t]);
+        const points = [
+          s[0],
+          s[1],
+          ...span(t2, t3, (t) => [cp * Math.log(t / t1) - R * Math.log(r), t]),
+          s[3],
+          ...span(t4, t1, (t) => [cp * Math.log(t / t1), t]),
+        ];
+        return [
+          q > 35 && cop > 0.5,
+          [
+            ['Cooling', fmt(q), 'kJ/kg'],
+            ['Work input', fmt(w), 'kJ/kg'],
+            ['COP', fmt(cop)],
+            ['Carnot COP', fmt(t1 / (t3 - t1))],
+          ],
+          graph([points], 'Entropy change · kJ/(kg K)', 'Temperature · K', {
+            nodes: s.map((p, i) => [...p, i + 1]),
+          }).html +
+            table(
+              ['State', 'P · kPa', 'T · K'],
+              states.map(([p, t], i) => [i + 1, fmt(p), fmt(t)]),
+            ),
+          'COP = (T₁ − T₄) / [(T₂ − T₁) − (T₃ − T₄)]',
+          'Air absorbs heat from a 250 K reservoir and rejects it to a 310 K sink. Assume zero approach temperatures at both exchanger exits, no pressure losses and full recovery of expander work. Straight lines connect the end states of compression and expansion.',
+        ];
+      },
+    },
+  ];
+  // Preserve each station's last test while the player compares different machines.
+  const stationValues = new Map();
+  const solvedStations = new Set();
+  // Carry a measured boundary condition into a second model only when its
+  // units and meaning agree. These extensions never overwrite the recording.
+  function linkedExperiment(api,id,fn){
+    const t=api.recent?.find(r=>r.id===id&&r.complete&&r.setup?.length&&r.setup.every(Number.isFinite));
+    if(!t)return "";
+    const name=globalThis.ExamCases?.find(c=>c.id===id)?.name;
+    if(!name)return "";
+    const note=fn(t.setup,t.values);
+    if(!note)return "";
+    return `<div class="linkedExperiment"><div><strong>Using your last ${escape(name)} run</strong><p>${escape(note)}</p></div>${btn('Run data →','recordStudy:'+id)}</div>`;
+  }
+  function linkStation(api,i,inputs,metrics){
+    if(i===0)return linkedExperiment(api,13,([p,v],old)=>{
+      // MPa cm³ = J. Use the same cylinder endpoints for a second expansion.
+      const n=inputs[0], a=1200/v;
+      const w=Math.abs(n-1)<1e-10?p*v*Math.log(a):p*v*(a**(1-n)-1)/(1-n);
+      return `Reverse the process for your engine. Expanding from ${v} to 1,200 cm³ at an initial ${p} MPa with this station’s n = ${n} predicts ${w.toFixed(1)} J per stroke. The original stroke produced ${old[3][1]} at n = 1.5.`;
+    });
+    if(i===5)return linkedExperiment(api,6,([,mass],old)=>{
+      const net=parseFloat(metrics[2][1]);
+      return `Feed this cycle your recorded ${mass} kg/s of steam. At ${net} kJ/kg net work the predicted output is ${(net*mass/1000).toFixed(2)} MW. The superheated mission cycle delivered ${old[3][1]}.`;
+    });
+    if(i===8)return linkedExperiment(api,7,([,T],old)=>{
+      const p=+metrics[0][1],hot=+metrics[1][1];
+      return `Apply your recorded ${T} K endpoint to the sealed receiver. From ${p} kPa and ${hot} K, P₂ = P₁T₂/T₁ predicts ${(p*T/hot).toFixed(2)} kPa. The shelter bottle ended at ${old[3][1]} under different starting conditions.`;
+    });
+    if(i===4)return linkedExperiment(api,10,([flow],old)=>{
+      return `Passing the same ${flow} kg/s through this two-stage compressor at ${metrics[0][1]} kJ/kg would require ${(flow*parseFloat(metrics[0][1])).toFixed(1)} kW of shaft input. On the jet, the electrical supply also covers motor losses.`;
+    });
+    return "";
+  }
+  function facility({ root, listen, api }) {
+    const next = api.focus?.station;
+    if (Number.isInteger(next) && stations[next]) stationIdx = next;
+    let done = false;
+    function update(sound = true) {
+      const station = stations[stationIdx];
+      const inputs = [...root.querySelectorAll('[data-knob]')];
+      inputs.forEach((t) => {
+        if (t.nextElementSibling) t.nextElementSibling.textContent = t.value;
+      });
+      const values = inputs.map(t => +t.value);
+      const [pass, metrics, diagram, equation, text] = station.model(...values);
+      if (sound) {
+        stationValues.set(stationIdx, values);
+        if (pass) solvedStations.add(stationIdx);
+      }
+      for (const i of solvedStations) {
+        const tab = root.querySelector('[data-l="idx'+i+'"]');
+        tab.classList.add('vl-cleared');
+        tab.querySelector('span').textContent = '✓';
+        tab.setAttribute('aria-label', stations[i].name + ', completed');
+      }
+      const nextButton = root.querySelector('[data-l="next-station"]');
+      nextButton.hidden = !pass || solvedStations.size === stations.length;
+      if (pass && !done && sound) api.sound('pass');
+      done = pass;
+      const status = root.querySelector('[data-status]');
+      const label = pass ? (solvedStations.size === stations.length ? 'All targets met' : 'Target met') : 'Tune inputs';
+      if (status.textContent !== label) status.innerHTML = tag(pass, label);
+      root.querySelector('[data-results]').innerHTML =
+        stats(metrics) +
+        diagram +
+        '<div class="vl-note vl-formula">' +
+        equation +
+        '</div><p>' +
+        text +
+        '</p>'+linkStation(api,stationIdx,values,metrics);
+    }
+    function draw() {
+      const s = stations[stationIdx];
+      root.innerHTML = `${missionContext(api.focus, 'station', stationIdx)}<div class="vl-layout">${rail(
+        'Ground research',
+        stations.map((t) => t.name),
+        stationIdx,
+      )}<div class="vl-panel">
+        <div class="vl-row"><div><h2>${s.title}</h2></div><div class="vl-actions">${btn('Reset', 'reset')}${btn('Next station →', 'next-station', 'vl-main', 'hidden')}</div></div>
+        <div class="vl-row vl-mission"><span data-status role="status"></span><strong>${s.goal}</strong></div>
+        <div class="vl-knobs">${s.inputs
+          .map(
+            ([name, a, b, step, v]) =>
+              `<label>${name}${
+                Array.isArray(a)
+                  ? '<select data-knob>' +
+                    a
+                      .map(
+                        (x, i) =>
+                          '<option value="' + i + '" ' + (i === b ? 'selected' : '') + '>' + x + '</option>',
+                      )
+                      .join('') +
+                    '</select>'
+                  : `<input data-knob type="range" min="${a}" max="${b}" step="${step}" value="${v}"><output></output>`
+              }</label>`,
+          )
+          .join('')}</div>
+        <div data-results></div></div></div>`;
+      const saved = stationValues.get(stationIdx);
+      if (saved) root.querySelectorAll('[data-knob]').forEach((knob,i) => knob.value = saved[i]);
+      update(false);
+    }
+    listen('input', (e) => {
+      if (e.target.hasAttribute('data-knob')) update();
+    });
+    draw();
+    return (act) => {
+      if (act.startsWith('idx')) stationIdx = +act.slice(3);
+      if (act === 'reset') stationValues.delete(stationIdx);
+      if (act === 'next-station') {
+        for (let step = 1; step < stations.length; step++) {
+          const nextId = (stationIdx + step) % stations.length;
+          if (!solvedStations.has(nextId)) { stationIdx = nextId; break; }
+        }
+      }
+      draw();
+      if (act === 'next-station') root.querySelector('[data-knob]')?.focus();
+    };
+  }
+  function professor({ root, api, listen }) {
+    const tested = api.kit?.status === 'tested';
+    const steps = [
+      ['assembly', 'Build the air supply', 'Fit six parts, route the lines and run a 10-second test.'],
+      ...(tested ? [['install', 'Install the air supply', 'Mount the tested circuit on the aircraft.']] : []),
+      ['bench', 'Fill the tank', 'Start the compressor, watch the pressure and open the vent.'],
+      ['studies', 'Study a mission', 'Compare two recorded trials, then vary one control to predict its effect.'],
+      ['investigations', 'Compare three settings', 'Change one input and compare the curves.'],
+      ['analysis', 'Replay a run', 'Line up the traces to see where the readings diverge.'],
+      ['validation', 'Check the model', 'Test the energy balance against the reference calculation.'],
+      ['facility', 'Try another machine', 'Tune pistons, turbines and cooling systems to hit their targets.'],
+      ['missions', 'Choose a mission', 'Build a new system and test it under load.'],
+    ];
+    const st = Evidence.studies[0],
+      run = st.runs[1];
+    root.innerHTML = `<div class="vl-tour"><div class="vl-panel"><h2>Fill the air tank</h2>
+      <p>Drag the time slider to watch tank pressure and temperature rise during filling.</p>
+      <div class="vl-paper">${metals}<div class="va-tour-path" data-circuit>${[4,0,1,2].map((i,idx)=>
+        `<div>${svg(160,92,symbol(i,false,i===2?glassTank(true,false,false):cutaway(i,true,false,false,false)),parts[i])}
+        <span>${parts[i]}</span>${idx<3?`<svg class="va-jumper va-stream charge" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 32 92">${tracer("M0 46H32",idx===0?gas.air:gas.hot,7)}</svg>`:''}</div>`).join('')}</div></div>
+      <div class="vl-seek">${btn('Start', 'start-charge')}<input data-seek type="range" min="0" max="${run.rows.length - 1}" value="60" aria-label="Inspect reference charge"><output data-t></output>${btn('End', 'end-charge')}</div>
+      <div class="vl-row">${btn('Run ground test →', 'reference', 'vl-main')}${btn('Compare runs', 'go:analysis')}</div>
+      <div data-ledger></div>
+
+      <details><summary>Assumptions and sign convention</summary><p>Ideal air, constant specific heats and uniform tank properties. Compressor storage, kinetic and potential energy changes are neglected in this ground experiment. Pressure is absolute. Work into the compressor and heat into the tank are positive. Shaft work is already included in the enthalpy delivered to the tank.</p></details>
+      </div><div class="vl-panel"><div class="vl-route">${steps.map(([id, name, desc], i) => btn(`<span>0${i + 1}</span><div><strong>${name}</strong><small>${desc}</small></div>→`, id === 'install' ? 'install' : 'go:' + id)).join('')}</div></div></div>
+      <div class="vl-panel vl-row">${kicker('Test conditions')}${Evidence.cases.map((c, i) => btn(escape(c.name) + ' →', 'case' + i, '', `title="${escape(c.description)}"`)).join('')}</div>`;
+    root.insertAdjacentHTML(
+      'beforeend',
+      `<div class="vl-panel vl-row" style="margin-top:14px">${kicker('Compare settings')}${Evidence.studies
+        .slice(0, 5)
+        .map((s, i) => btn(escape(s.title) + ' →', 'study' + i))
+        .join('')}</div>`,
+    );
+    function update() {
+      const d = run.rows[+root.querySelector('[data-seek]').value];
+      flowFrame(root.querySelector('[data-circuit]'),d,run.c);
+      root.querySelector('[data-t]').textContent = fmt(d.time) + ' s';
+      root.querySelector('[data-ledger]').innerHTML =
+        stats([
+          ['Shaft power', fmt(d.kw, 3), 'kW'],
+          ['Discharge', fmt(d.hot), 'K'],
+          ['Pressure', fmt(d.P), 'kPa'],
+          ['Tank T', fmt(d.T), 'K'],
+        ]) +
+        `<div class="vl-note vl-formula">m = m₀ + ∫ ṁᵢₙ dt = ${fmt(run.rows[0].M, 4)} + ${fmt(run.value * d.time, 4)} = ${fmt(d.M, 4)} kg<br>ΔU = Hᵢₙ + Q = ${fmt(d.H)} + (${fmt(d.Q)}) = ${fmt(d.U - run.rows[0].U)} kJ</div><p>Rigid receiver · ${run.c.volume} m³ · ${run.value} kg/s · η = ${run.c.eta} · no outflow<br>Mass residual ${num(d.dm)} kg &nbsp; / &nbsp; Energy residual ${num(d.err)} J</p>`;
+    }
+    listen('input', update);
+    update();
+    return (act) => {
+      if (act === 'start-charge' || act === 'end-charge') {
+        root.querySelector('[data-seek]').value = act === 'start-charge' ? 0 : run.rows.length-1;
+        update();
+        return;
+      }
+      if (act.startsWith('study')) {
+        requestedStudy = +act.slice(5);
+        api.go('investigations');
+        return;
+      }
+      if (act === 'install') return api.install?.();
+      if (act === 'reference') api.bench({ ...run.c });
+      if (act.startsWith('case')) api.bench({ ...Thermo.base, ...Evidence.cases[+act.slice(4)].c });
+    };
+  }
+  function mount(el, api, section) {
+    const ctl = new AbortController();
+    el.innerHTML = `<div class="vl"><div class="vl-inner"><nav aria-label="Laboratory sections">${Object.entries(
+      pages,
+    )
+      .map(([id, name]) => btn(icon(id) + name, 'go:' + id, section === id ? 'vl-active' : '', section === id ? 'aria-current="page"' : ''))
+      .join(
+        '',
+      )}${btn('Ground test →', 'go:bench', 'vl-link')}</nav><div class="vl-content"></div></div></div>`;
+    const root = el.querySelector('.vl-content');
+    const listen = (type, fn) => root.addEventListener(type, fn, { signal: ctl.signal });
+    const fn = { assembly, investigations, validation, facility, professor }[section]({ root, api, listen, signal:ctl.signal });
+    el.addEventListener(
+      'click',
+      (e) => {
+        const t = e.target.closest('[data-l]');
+        if (!t || t.disabled) return;
+        const act = t.dataset.l;
+        if(act==="reserve")return api.reserveMission();
+        if(act.startsWith("recordStudy:"))return api.study(+act.split(":")[1]);
+        if (act.startsWith('go:')) {
+          api.go(act.slice(3));
+          return;
+        }
+        const keepFocus = document.activeElement === t;
+        fn(act);
+        if (keepFocus && !t.isConnected && root.isConnected && document.activeElement === document.body) {
+          const replacement = root.querySelector('[data-l="' + CSS.escape(act) + '"]:not(:disabled)');
+          replacement?.focus({preventScroll:true});
+        }
+        api.sound(act === 'test' ? (root.querySelector('.vl-fail') ? 'fail' : 'pass') : 'click');
+      },
+      { signal: ctl.signal },
+    );
+    return () => ctl.abort();
+  }
+  globalThis.Laboratory = { mount };
+})();

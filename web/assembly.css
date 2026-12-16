@@ -1,0 +1,448 @@
+/* Air system assembly. Port and bay centers share one percentage datum. */
+.vl .va-app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(322px, 28%, 375px);
+  gap: clamp(18px, 2.5vw, 42px);
+  align-items: start;
+  color: #f6f6f5;
+}
+.vl .va-app h2,
+.vl .va-app h3 {
+  font:
+    500 clamp(29px, 2.55vw, 40px)/1.12 Arial,
+    Helvetica,
+    sans-serif;
+  letter-spacing: -0.035em;
+  margin: 4px 0 0;
+}
+.vl .va-app h3 {
+  font-size: 22px;
+  margin: 0;
+}
+.vl .va-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vl .va-app button {
+  margin: 0;
+  padding: 9px 14px;
+  background: transparent;
+  color: #e6e6e6;
+  font:
+    500 14px/1.2 Arial,
+    sans-serif;
+  border: 1px solid #4b4c4e;
+  border-radius: 2px;
+}
+.vl .va-app button:not(:disabled):hover {
+  background: #222;
+  color: white;
+  border-color: white;
+}
+.vl .va-top button + button {
+  margin-left: 6px;
+}
+.vl .va-top [aria-pressed="true"]:before {
+  content: "✓";
+  margin-right: 7px;
+}
+.vl .va-id {
+  font: 11px/1.4 var(--vl-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #b1b1b1;
+}
+.vl .va-steps,
+.vl .va-tray {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.vl .va-steps {
+  gap: 6px;
+  margin: 20px 0 0;
+}
+.vl .va-steps div {
+  color: #999;
+  border-top: 2px solid #3a3a3a;
+  padding: 10px 0 0;
+  font-size: 14px;
+}
+.vl .va-steps span {
+  margin-right: 10px;
+  font: 12px var(--vl-mono);
+}
+.vl .va-steps [aria-current],
+.vl .va-steps .va-done {
+  border-color: white;
+  color: white;
+}
+.vl .va-steps [aria-current] {
+  font-weight: bold;
+}
+.vl .va-note {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 10px 0;
+  font-size: 16px;
+}
+.vl .va-note.vl-fail:before {
+  content: "!";
+  font: bold 14px/19px Arial;
+  text-align: center;
+  flex: 0 0 19px;
+  color: black;
+  background: white;
+  border-radius: 50%;
+  margin-right: 10px;
+}
+.vl .va-tray {
+  gap: 9px;
+  margin-bottom: 14px;
+}
+.vl .va-app .va-part {
+  background: #141516;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 0 14px;
+  gap: 6px;
+  border-color: #38393a;
+  font-size: 15px;
+  cursor: grab;
+}
+.vl .va-app .va-part > * {
+  pointer-events: none;
+}
+.vl .va-part svg {
+  width: 85%;
+  height: clamp(65px, 9vh, 96px);
+  margin: auto;
+}
+.vl .va-app .va-part:disabled {
+  opacity: 0.44;
+  cursor: default;
+}
+.vl .va-app .va-lit {
+  border-color: #f8f8f8;
+  box-shadow: inset 0 0 0 1px white;
+}
+.vl .va-app .va-picked,
+.vl .va-app .va-primary {
+  background: #f6f6f4;
+  color: #090909;
+  border-color: #f6f6f4;
+}
+.vl .va-app .va-picked .va-id {
+  color: #555;
+}
+.vl .va-app .va-primary {
+  padding: 12px 22px;
+  font-weight: bold;
+  font-size: 15px;
+}
+.vl .va-app .va-primary:not(:disabled):hover {
+  background: #dcdcdc;
+  color: #000;
+}
+.vl .va-defs {
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+.vl .va-app .va-slot {
+  display:grid; place-items:center; padding:0;
+  border:1px dashed #59707f; font:300 30px/1 Arial,sans-serif;
+}
+.vl .va-slot svg {width:100%}
+.vl .va-bottom {
+  min-height: 70px;
+  border-bottom: 1px solid #38393a;
+}
+.vl .va-app details {
+  margin-top: 14px;
+}
+.vl .va-options {
+  border-left: 1px solid #393939;
+  padding-left: clamp(16px, 2vw, 32px);
+}
+.vl .va-options .va-row {
+  margin: 0 0 18px;
+}
+.vl .va-options .vl-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.vl .va-options .vl-fields label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 4px;
+  font-size: 13px;
+  color: #ddd;
+}
+.vl .va-options .vl-fields span {
+  color: #aaa;
+}
+.vl .va-options input[type="number"] {
+  background: #141516;
+  border-color: #38393a;
+  color: #f4f4f4;
+  padding: 9px;
+}
+.vl .va-options input[type="number"]:invalid {
+  border-color: #fff;
+  text-decoration: underline wavy;
+}
+.vl .va-options .va-bench {
+  width: 100%;
+  padding: 12px;
+}
+.vl .va-app p {
+  color: #acadae;
+}
+@media (max-height: 800px) {
+  .vl .va-steps {
+    margin-top: 14px;
+  }
+  .vl .va-note {
+    min-height: 46px;
+  }
+  .vl .va-options .vl-fields {
+    gap: 8px 12px;
+  }
+  .vl .va-app .va-part {
+    padding: 7px 0 9px;
+    gap: 4px;
+  }
+  .vl .va-bottom {
+    min-height: 59px;
+  }
+}
+@media (max-width: 1080px) {
+  .vl .va-app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vl .va-options {
+    border-left: none;
+    border-top: 1px solid #38393a;
+    padding: 20px 0 0;
+  }
+  .vl .va-options .vl-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 690px) {
+  .vl .va-app h2 {
+    font-size: 25px;
+  }
+  .vl .va-app .va-top button {
+    padding: 7px 8px;
+    font-size: 13px;
+  }
+  .vl .va-options .vl-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vl .va-steps div {
+    font-size: 12px;
+  }
+  .vl .va-steps span {
+    font-size: 10px;
+    margin-right: 4px;
+  }
+  .vl .va-note {
+    font-size: 14px;
+  }
+  .vl .va-tray {
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .vl .va-app .va-part {
+    font-size: 12px;
+    padding: 9px 0;
+  }
+  .vl .va-part .va-id {
+    font-size: 9px;
+    letter-spacing: 0;
+  }
+  .vl .va-part svg {
+    height: clamp(38px, 10vw, 58px);
+    width: 95%;
+  }
+  .vl .va-bottom .va-id {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .vl .va-bottom .va-primary {
+    font-size: 14px;
+    padding: 11px 13px;
+  }
+}
+@media (max-width: 390px) {
+  .vl .va-app .va-part {
+    font-size: 11px;
+  }
+  .vl .va-part .va-id {
+    font-size: 8px;
+  }
+  .vl .va-steps span {
+    display: block;
+  }
+}
+.vl .va-app [data-test] {
+  margin: 0 0 14px;
+  padding: 13px 17px;
+  border: 1px solid #3a3b3c;
+  background: #141516;
+}
+.vl .va-app [data-test] .vl-stats {
+  margin: 0;
+  border-top: none;
+}
+.vl .va-app [data-test] p {
+  margin: 10px 0 0;
+  font: 12px/1.4 var(--vl-mono);
+}
+.vl .va-options .vl-fields label {
+  align-content: space-between;
+}
+@media (min-width: 1081px) and (max-width: 1335px) {
+  .vl .va-options .vl-fields label {
+    font-size: 12px;
+  }
+  .vl .va-options .vl-fields label span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 690px) {
+  .vl .va-app [data-test] {
+    padding: 8px;
+  }
+  .vl .va-app [data-test] p {
+    font-size: 11px;
+  }
+}
+/* Six-bay service board. The hose drawing and hit targets share a datum. */
+.vl .va-app [data-desk], .vl .va-side { min-width:0 }
+.vl .va-app .va-tray { grid-template-columns:repeat(6,minmax(0,1fr)); margin-bottom:6px }
+.vl .va-app .va-part { padding:7px 0; gap:3px; font-size:13px }
+.vl .va-app .va-part svg { height:clamp(40px,7vh,70px) }
+.vl .va-app .va-lit,.vl .va-app .va-steps [aria-current] {border-color:#75cbff;color:#85d2ff;box-shadow:none}
+.vl .va-app .va-done {border-color:#57d7b5;color:#70dfbf}
+.vl .va-app .va-note {font-size:15px;line-height:1.35;min-height:53px}
+.vl .va-note.vl-fail {color:#ffad88}
+.vl .va-note.vl-fail:before {background:#ffad88}
+.vl .va-legend {display:flex;gap:18px;padding:8px 0;font:11px var(--vl-mono);text-transform:uppercase}
+.vl .va-legend span {color:var(--hue)}
+.vl .va-legend span:before {content:'';display:inline-block;width:17px;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.vl .va-scroll {overflow-x:auto}
+.vl .va-board {position:relative;min-width:630px;aspect-ratio:1000/340;isolation:isolate;container-type:inline-size}
+.vl .va-board>svg {position:absolute;inset:0;pointer-events:none}
+.vl .va-board .va-cell {position:absolute;width:18%;transform:translate(-50%,-50%)}
+.vl .va-board .va-cell .va-slot {width:100%;aspect-ratio:160/92;height:auto}
+.vl .va-caption {position:absolute;bottom:100%;left:50%;width:160%;transform:translateX(-50%);font:600 clamp(11px,1.55cqw,15px) Arial;display:flex;justify-content:center;gap:6px;align-items:center;height:3.3cqw}
+.vl .va-lower .va-caption {top:100%;bottom:auto}
+.vl .va-caption b {font:11px var(--vl-mono)}
+.vl .va-caption .va-rotate {padding:2px 6px;font-size:12px}
+.vl .va-board .va-pin {position:absolute;border-radius:50%;color:var(--hue);border:2px solid var(--hue);width:clamp(30px,4cqw,39px);aspect-ratio:1;padding:0;transform:translate(-50%,-50%);font:bold clamp(11px,1.4cqw,13px) var(--vl-mono);letter-spacing:-.04em}
+.vl .va-board .va-ready,.vl .va-board .va-armed,.vl .va-board button:focus-visible {outline:2px solid #fafafa;outline-offset:3px}
+.vl .va-trim,.vl .va-trim>div {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.vl .va-trim {justify-content:space-between;margin:12px 0;font-size:14px;gap:10px}
+.vl .va-trim button {padding:8px 11px}
+.vl .va-trim button[aria-pressed=true],.vl .va-trim .va-sealed {background:#14352f;border-color:#4ac9a9;color:#8befd3}
+.vl .va-trim .va-alert[aria-pressed=true] {color:#ffa88f;border-color:#ff8068;background:#361f1c}
+.vl .va-app [data-test] {margin:0;padding:10px 15px;border-left:3px solid #55d7b7}
+.vl .va-app [data-test].va-fault {border-left-color:#ff8f67}
+.vl .va-app [data-test] p{margin-top:5px}
+.vl .va-app .va-balance {font:16px var(--vl-mono);margin-top:4px}
+.vl .va-app .va-gauges {display:grid;grid-template-columns:repeat(3,1fr);font:11px var(--vl-mono);text-align:center;margin:7px 0 18px;color:#b7c4ce}
+.vl .va-gauges svg {max-width:87px;margin:auto}
+.vl .va-gauges strong {font-size:15px;color:#fff}
+.vl .va-app .va-options {padding:0;border:0}
+.vl .va-side {border-left:1px solid #343739;padding-left:22px}
+.vl .va-options .vl-fields {gap:9px 13px}
+.vl .va-options .vl-fields input[type=number] {padding:6px 9px;margin-top:3px}
+.vl .va-options .va-row {margin-bottom:10px}
+.vl .va-options p {font-size:13px}
+@media(max-width:1080px){
+  .vl .va-side {border:0;padding:0}
+  .vl .va-side [data-dials] {max-width:380px}
+}
+@media(max-width:760px){
+  .vl .va-app .va-tray {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .vl .va-app .va-legend {font-size:10px;gap:9px}
+  .vl .va-legend span:before {width:10px;margin-right:3px}
+  .vl .va-app .va-part {font-size:12px}
+  .vl .va-app .va-trim {font-size:13px}
+  .vl .va-app .va-trim button {padding:7px 8px}
+}
+/* Service bench. Keep the controls bright when part previews are dimmed. */
+.vl .va-scroll {padding:9px 0;background:#101f2a;border:1px solid #354657;scrollbar-color:#567181 #101f2a}
+.vl .va-board,.vl .va-tour-path {
+  background:radial-gradient(#7895a72b 0.8px,transparent 1px) 0 0 / 15px 15px,
+    radial-gradient(ellipse at 45% 45%,#192e40,#0c1722); color:#d7e5ee;
+}
+.vl .va-board .va-cell .va-slot {border-color:#59707f;background:#152632c9;color:#7795a8}
+.vl .va-board .va-cell .va-filled {background:transparent;border:none;filter:drop-shadow(0 3px 3px #020c156e)}
+.vl .va-board .va-focus .va-slot {background:#153445;outline:2px solid #61d8f7;color:#61d8f7;border:none}
+.vl .va-board .va-slot:not(:disabled):hover {background:#1d3c50;color:white;outline-color:white}
+.vl .va-caption {color:#ecf2f7}
+.vl .va-caption b {color:#869ca9}
+.vl .va-caption .va-rotate {color:#dce7ec;border-color:#516675}
+.vl .va-caption .va-reverse {color:#ffc0ae;background:#451f16;border-color:#df866b}
+.vl .va-board .va-pin {background:#101f2a}
+.vl .va-board .va-live {background:var(--hue);color:#081520;box-shadow:0 0 0 2px #0b1927,0 0 0 3px #94b0be66}
+.vl .va-board .va-armed {background:white;color:#101f2a}
+.vl .va-board .va-pin:disabled {opacity:.49}
+.vl .va-board [data-flow="preview"] .va-stream {opacity:.72}
+.vl .va-board [data-flow="blocked"] .va-filled {filter:drop-shadow(0 0 2px #f47260)}
+.vl .va-legend em {margin-left:auto;color:#a9c0cd;letter-spacing:.03em;text-transform:none;font-style:normal}
+.vl .va-board .va-current,.vl .va-tour-path .va-current {animation:va-pass var(--va-intake,.45s) linear infinite}
+.vl .va-board .vent .va-current {animation-duration:var(--va-dump,.7s)}
+.vl .va-board .va-current.va-mix,.vl .va-tour-path .va-current.va-mix {animation-name:va-mix}
+.vl .va-charge-fill {opacity:var(--va-warm,0)}
+.vl .va-mote {animation:va-move ease-in-out infinite alternate}
+.vl .va-no-in .va-stream.charge,.vl .va-no-dump .va-stream.vent {display:none}
+@keyframes va-pass {to{stroke-dashoffset:-28}}
+@keyframes va-mix {to{stroke-dashoffset:-20}}
+@keyframes va-move {0%{transform:translate(-3px,-1px)} 45%{transform:translate(1px,3px)} 100%{transform:translate(4px,-3px)}}
+.vl .va-playback {border-top:1px solid #39414a;padding:10px 0;margin:0 0 12px}
+.vl .va-playback div {display:flex;align-items:center;gap:12px}
+.vl .va-playback button {min-width:71px;padding:7px 8px;color:#8bf5db}
+.vl .va-playback input {flex:1;min-width:0;accent-color:#89ead4}
+.vl .va-playback output{font:12px var(--vl-mono);color:#cadae6;display:block;margin-top:8px}
+.vl .va-tour-path {display:flex;justify-content:space-between;padding:15px 2%;border:1px solid #34495c}
+.vl .va-tour-path>div {width:21%;position:relative;text-align:center}
+.vl .va-tour-path span {display:block;font:500 clamp(10px,1.2vw,13px)/1.2 var(--vl-display);color:#e0eef5;margin-top:5px}
+.vl .va-tour-path .va-jumper {position:absolute;top:0;left:99%;width:27%;aspect-ratio:42/92;height:auto}
+@media(max-width:450px) {
+  .vl .va-app .va-legend {gap:7px}
+  .vl .va-legend em {font-size:9px;letter-spacing:0}
+}
+@media(max-width:365px) {
+  .vl .va-app .va-legend {gap:5px;font-size:9px}
+  .vl .va-legend span:before {width:7px}
+}
+@media(prefers-reduced-motion:reduce){
+  .vl .va-board .va-current,.vl .va-tour-path .va-current,.vl .va-mote {animation:none}
+}
+
+/* Keep a finished circuit visible end-to-end on compact displays. */
+.vl .va-app .va-zoom {display:none}
+@media(max-width:680px){
+  .vl .va-app .va-zoom {display:block;width:100%;font-size:12px;padding:6px;color:#adc9d8}
+  .vl .va-wide-view {padding:14px 0}
+  .vl .va-wide-view .va-board {min-width:0}
+  .vl .va-wide-view .va-board .va-pin {width:5.5cqw;font-size:clamp(7px,2.1cqw,10px);border-width:1px}
+  .vl .va-wide-view .va-board .va-live {box-shadow:0 0 0 1px #0b1927}
+  .vl .va-wide-view .va-caption {height:4.6cqw;font-size:clamp(9px,2.5cqw,12px)}
+  .vl .va-wide-view .va-caption b,.vl .va-wide-view .va-rotate {display:none}
+  .vl .va-playback {max-width:380px}
+}
+.vl .va-playback .va-curves {justify-content:space-between;font:12px var(--vl-mono);color:#ffad58}
+.vl .va-curves [data-held] {color:#6ce8ca}
+.vl .va-playback>svg {width:100%;margin:6px auto 9px;background:#101c25}

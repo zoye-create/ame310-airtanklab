@@ -1,0 +1,108 @@
+/* Installation stand. No global selectors, so trial and tuning controls stay independent. */
+.vDock {
+  --accent:#7cf1dc;
+  --edge:#91aec733;
+  --fg:#e4eef4;
+  container:stand / size;
+  width:100%; height:100%;
+  position:absolute;inset:0;
+  background:#0c141b;color:var(--fg);
+  user-select:none; font-family:var(--display);
+  isolation:isolate;
+}
+.vDock .dGrid {
+  width:100%;height:100%;
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(294px,26.5%,430px);
+}
+.vDock .dStage {position:relative;min-width:0;min-height:0;overflow:hidden}
+.vDock .dStage canvas {
+  position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:default;
+}
+.vDock .dStage::after{
+  content:"";inset:14px;pointer-events:none;
+  position:absolute;opacity:.6;
+  --dash:linear-gradient(#81a3b6,#81a3b6);
+  background:var(--dash) top left,var(--dash) top left,var(--dash) top right,var(--dash) top right,
+             var(--dash) bottom left,var(--dash) bottom left,var(--dash) bottom right,var(--dash) bottom right;
+  background-size:13px 1px,1px 13px,13px 1px,1px 13px,13px 1px,1px 13px,13px 1px,1px 13px;background-repeat:no-repeat;
+}
+.vDock .dStage .dTag {
+  position:absolute;bottom:25px;left:28px;
+  font:11px/1.3 var(--mono); color:#a9c4d3;letter-spacing:.07em;text-transform:uppercase;pointer-events:none;
+}
+.vDock .dStage .dTag::before {content:"";display:inline-block;height:6px;width:6px;margin:0 9px 1px 0;background:var(--accent)}
+.vDock .dControl {
+  display:flex;flex-direction:column;justify-content:space-between;
+  gap:clamp(14px,3cqh,36px);
+  background:linear-gradient(155deg,#17252f,#0c141c 39%);
+  border-left:1px solid var(--edge);
+  overflow:auto;padding:clamp(16px,2.1cqw,37px);
+}
+.vDock .dSteps {display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:clamp(12px,2.6cqh,28px)}
+.vDock .dSteps i {height:3px;background:#486070;position:relative;}
+.vDock .dSteps i::before {content:"";background:var(--accent);position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--engaged,0));}
+.vDock .dControl h2 {line-height:1.06;font-size:clamp(27px,2.45cqw,41px);color:#fff;font-weight:660;letter-spacing:-.042em;margin:0}
+.vDock .dControl p {font-size:clamp(14px,1.14cqw,18px);color:#c3d3dd;line-height:1.46;margin:14px 0 0;min-height:3em}
+.vDock .dStats {display:grid;gap:0;border-top:1px solid var(--edge);margin:0}
+.vDock .dStat {display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;padding:clamp(10px,2.15cqh,22px) 0;border-bottom:1px solid var(--edge);}
+.vDock .dStat dt {font-size:14px;color:#b9cbd8}
+.vDock .dStat dd {font:clamp(13px,1.08cqw,17px)/1.4 var(--mono);margin:0;color:#f5fcff;letter-spacing:-.018em}
+.vDock .dStat:last-child dd {color:var(--accent)}
+.vDock .dActions {display:grid;gap:9px}
+.op .vDock button {min-height:45px;font-size:14px;color:#e7f2f7}
+.op .vDock button[data-dock-next] {background:var(--accent);color:#0b1920;border:1px solid var(--accent);font-weight:700;min-height:51px;justify-content:space-between;gap:12px}
+.op .vDock [data-dock-next] kbd {font:11px/1.4 var(--mono);border:1px solid #13262d54;color:#173438;padding:1px 5px;background:none;box-shadow:none}
+.op .vDock button[data-dock-next]:not(:disabled):hover {background:#bafbf1}
+.op .vDock button[data-dock-next]:focus-visible {outline-color:white;outline-offset:3px}
+.vDock .dActions [data-dock-back] {color:#c7d6df;background:#111c24;border-color:var(--edge)}
+@container stand (max-height:505px) {
+  .vDock .dControl {padding:14px;gap:12px}
+  .vDock .dControl h2 {font-size:24px}
+  .vDock .dControl p {font-size:13px;margin-top:7px}
+  .vDock .dStat {padding:6px 0}
+  .vDock .dSteps {margin-bottom:10px}
+  .op .vDock .dControl button {min-height:36px;padding-block:7px}
+}
+@container stand (max-width:835px) and (orientation:landscape) {
+  .vDock .dGrid {grid-template-columns:minmax(0,1fr) min(42%,264px)}
+  .vDock .dControl {padding:13px;gap:10px}
+  .vDock .dControl h2 {font-size:22px}
+  .vDock .dControl p {font-size:13px;margin-top:5px}
+  .vDock .dStat :is(dt,dd) {font-size:12px}
+  .vDock .dActions [data-dock-next] kbd {display:none}
+  .vDock .dStage .dTag{display:none}
+}
+@container stand (max-height:357px) and (orientation:landscape) {
+  .vDock .dControl {padding:9px 12px;gap:7px}
+  .vDock .dControl h2 {font-size:20px}
+  .vDock .dSteps {margin-bottom:6px}
+  .vDock .dControl p {line-height:1.27;min-height:0}
+  .vDock .dStats {display:none}
+  .vDock .dActions {gap:4px}
+  .op .vDock .dControl button {min-height:31px;padding:5px 8px}
+}
+@container stand (orientation:portrait) {
+  .vDock .dGrid {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .vDock .dControl {
+    display:grid;grid-template-columns:minmax(0,1fr);
+    padding:16px 19px;gap:16px;border-top:1px solid var(--edge);
+    align-self:end;max-height:60cqh;border-left:0;
+  }
+  .vDock .dStage .dTag {display:none}
+  .vDock .dControl h2 {font-size:clamp(20px,5cqw,32px)}
+  .vDock .dControl p {min-height:0;margin-top:7px}
+  .vDock .dStats {display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding-top:9px}
+  .vDock .dStat {border:0;display:block;padding:0}
+  .vDock .dStat :is(dt,dd) {font-size:clamp(11px,2.9cqw,16px);padding-bottom:3px}
+  .vDock .dActions {grid-template-columns:1fr 1.45fr;gap:8px}
+  .op .vDock .dControl button {justify-content:center;min-height:46px;padding:8px;font-size:14px}
+  .vDock .dActions [data-dock-back] {grid-column:1;grid-row:1}
+  .vDock .dActions [data-dock-next] kbd {display:none}
+}
+@container stand (orientation:portrait) and (max-height:615px) {
+  .vDock .dControl {padding:12px;gap:10px}
+  .vDock .dSteps {margin-bottom:8px}
+  .vDock .dControl p {font-size:13px;line-height:1.3}
+  .vDock .dStats {display:none}
+  .op .vDock .dControl button {min-height:40px;font-size:13px}
+}

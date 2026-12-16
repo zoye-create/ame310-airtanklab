@@ -1,0 +1,684 @@
+@font-face {
+  font-family: Rajdhani;
+  src: url(vendor/rajdhani.woff2);
+  font-weight: 500 900;
+}
+@font-face {
+  font-family: Orbitron;
+  src: url(vendor/orbitron.woff2);
+  font-weight: 400 900;
+}
+@font-face {
+  font-family: Plex;
+  src: url(vendor/ibm-plex-mono.woff2);
+}
+:root {
+ --bg:#090a0b;--panel:#151618;--cyan:#f7f7f4;--orange:#f6f6f2;--ink:#f5f5f3;
+ --muted:#b7b8b8;--gold:#d3d3cc;--green:#dfffe9;--red:#ff9889;--line:#ffffff32;
+ --mono:Plex,monospace;--display:"Helvetica Neue",Helvetica,Arial,sans-serif;--glass:#0c0d0efa;
+ --cut:none;color-scheme:dark;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px Arial,
+    sans-serif;
+  overflow: hidden;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  accent-color: var(--orange);
+}
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    background 0.17s,
+    color 0.17s,
+    transform 0.17s;
+}
+button:hover {
+  background-color: #ffffff18;
+}
+button:focus-visible,
+summary:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+input,
+select {
+  background: #121314;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 6px;
+}
+button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-thumb {
+  background: #545558;
+}
+#stage,
+#surface {
+  position: absolute;
+  inset: 60px 0 0;
+  overflow: hidden;
+}
+#stage canvas {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+  touch-action: none;
+}
+#overlay {
+  pointer-events: none;
+}
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  background: #090a0b;
+  text-align: center;
+  font: bold 42px Orbitron;
+  gap: 24px;
+}
+#boot small {
+  color: var(--cyan);
+  font: 12px var(--mono);
+  letter-spacing: 3px;
+  animation: pulse 1s alternate infinite;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.5;
+  }
+}
+#mast {
+  position: relative;
+  background: #070f19;
+  display: flex;
+  height: 60px;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+  padding: 0 2.2vw;
+  gap: 1.2vw;
+  z-index: 4;
+}
+.crest {
+  width: 35px;
+  flex-shrink: 0;
+}
+.glyph {
+  height: 19px;
+  width: 19px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* Flight console */
+.v-flight {
+  --side: min(39vw, 380px);
+  --under: 0 5px 25px #00142533;
+  --edge: 1px solid #718da84d;
+}
+.topstrip {
+  position: absolute;
+  inset: 0 0 auto 0;
+  background: var(--glass);
+  height: 47px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 15px;
+  border-bottom: var(--edge);
+}
+.callsign {
+  font: 700 18px var(--display);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: #eaf7ff;
+  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.callsign .glyph {
+  color: var(--orange);
+}
+.transport,
+.topstrip select {
+  height: 32px;
+  padding: 4px 13px;
+  color: #ecf6ff;
+  font: bold 15px var(--display);
+  background: #20354c;
+  white-space: nowrap;
+  border: 1px solid #a8cee023;
+}
+.transport.on,
+.transport:hover,
+.topstrip select:hover {
+  background: #315774;
+}
+#play {
+  background: var(--orange);
+  color: #051021;
+  min-width: 74px;
+}
+#rate {
+  min-width: 51px;
+}
+.finish {
+  color: var(--cyan);
+}
+#timecode {
+  font: 13px var(--mono);
+  margin-right: 10px;
+}
+#task,
+#station,
+#readout,
+#rigStats,
+#graphs,
+#parcel {
+  position: absolute;
+  padding: 12px 15px;
+  background: var(--glass);
+  border: var(--edge);
+  clip-path: var(--cut);
+  box-shadow: var(--under);
+}
+#task,
+#station {
+  left: 16px;
+  width: 284px;
+}
+#task {
+  top: 63px;
+}
+#objective {
+  font: 700 17px/1.18 var(--display);
+}
+#guidance,
+#condition,
+#notations {
+  font: 11px/1.42 var(--mono);
+  color: #d9ebf6;
+}
+.link {
+  font: 700 15px var(--display);
+  color: var(--cyan);
+  padding: 4px 0 0;
+}
+.meter {
+  margin: 10px 0 8px;
+  height: 2px;
+  background: #667d9761;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: var(--orange);
+}
+#station {
+  bottom: 53px;
+  padding: 12px;
+}
+.paneltabs {
+  margin: 0 0 8px;
+}
+.paneltabs button {
+  padding: 5px;
+}
+.paneltabs button:last-child {
+  flex: 0 0 26px;
+}
+.slider {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 12px var(--mono);
+  margin: 10px 0;
+}
+.slider input {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+}
+.slider output {
+  min-width: 38px;
+  text-align: right;
+  font: 11px var(--mono);
+  color: var(--cyan);
+}
+.switches,
+.quick,
+.limits {
+  display: flex;
+  gap: 4px;
+}
+.switch,
+.stick button {
+  flex: 1;
+  padding: 7px 3px;
+  background: #28384c;
+  color: #e5ecf4;
+  font: 700 14px var(--display);
+  border-bottom: 2px solid #a5abb8;
+  white-space: nowrap;
+}
+.switch.on {
+  color: #80f7d4;
+  background: #11413f;
+  border-bottom: 2px solid #52ecad;
+}
+.quick {
+  margin-top: 9px;
+}
+.limits {
+  margin-top: 10px;
+  font: 10px var(--mono);
+  color: var(--muted);
+  gap: 7px;
+}
+.limits input {
+  margin-top: 3px;
+  font: 13px var(--mono);
+  color: white;
+  display: block;
+  width: 100%;
+}
+.stick {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  touch-action: none;
+}
+.stick button:active {
+  background: var(--orange);
+}
+#readout,
+#rigStats {
+  top: 63px;
+  right: 16px;
+  width: 160px;
+  padding: 9px 13px;
+}
+#readout > div,
+#ledger > div,
+#rigStats > div,
+.debrief > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 11px var(--mono);
+  color: #c1d8e7;
+  min-height: 24px;
+}
+#readout b,
+#rigStats b,
+#ledger b,
+.debrief b {
+  color: var(--ink);
+  font: 12px var(--mono);
+}
+#readout > div:nth-child(4),
+#readout > div:nth-child(7) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+  margin-bottom: 4px;
+}
+#readout > div:nth-child(n + 8) b,
+#ledger b,
+.debrief b {
+  color: var(--cyan);
+}
+#rigStats {
+  width: 230px;
+  max-height: calc(100% - 275px);
+  overflow: auto;
+  pointer-events: auto;
+  scrollbar-width: thin;
+}
+#rigStats strong,
+#rigStats > span {
+  display: block;
+  font: 11px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+  margin: 9px 0;
+}
+#graphs {
+  bottom: 53px;
+  right: 16px;
+  left: 315px;
+  height: clamp(94px, 16vh, 162px);
+  padding: 0;
+}
+#graphs canvas {
+  width: 100%;
+  height: 100%;
+}
+#inset {
+  position: absolute;
+  right: 16px;
+  bottom: 53px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: end;
+  max-width: calc(100% - 340px);
+}
+#inset .glass {
+  font-size: 15px;
+  min-height: 32px;
+  padding: 6px 11px;
+}
+#graphs:not([hidden]) ~ #inset {
+  left: 16px;
+  top: 63px;
+  bottom: auto;
+  right: auto;
+  max-width: 350px;
+}
+.openInspector :is(#graphs, #rigStats, #readout, #inset) {
+  display: none;
+}
+#inspector {
+  position: absolute;
+  top: 47px;
+  bottom: 39px;
+  right: 0;
+  width: var(--side);
+  background: #07131ff7;
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+#timeline {
+  position: absolute;
+  inset: auto 0 0;
+  height: 39px;
+  background: var(--glass);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 15px;
+  font: 11px var(--mono);
+  color: #ffad7c;
+  letter-spacing: 0.07em;
+}
+#seek {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+#timeline .transport {
+  height: 26px;
+  font-size: 14px;
+}
+#alarm,
+#notations,
+#parcel {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  max-width: 95%;
+}
+#alarm {
+  top: 130px;
+  color: white;
+  background: #ad351d;
+  padding: 5px 11px;
+  font: 12px var(--mono);
+  letter-spacing: 0.12em;
+}
+#alarm.normal {
+  background: #0a202fe8;
+  color: #9affd0;
+}
+#alarm:empty,
+#notations:empty {
+  display: none;
+}
+#notations {
+  bottom: 105px;
+  background: var(--glass);
+  padding: 7px 12px;
+}
+#parcel {
+  bottom: 54px;
+  color: var(--cyan);
+  font: 12px var(--mono);
+  padding: 5px 10px;
+}
+.openInspector :is(#alarm, #notations, #parcel) {
+  left: calc(50% - var(--side) / 2);
+}
+.openInspector #alarm {
+  top: 54px;
+}
+.openInspector #notations {
+  bottom: 55px;
+  margin-left: 100px;
+}
+.openInspector #parcel {
+  margin-left: 115px;
+}
+#condition {
+  color: var(--cyan);
+}
+@media (max-height: 760px) {
+  #readout > div,
+  #rigStats > div {
+    min-height: 20px;
+  }
+  #rigStats strong {
+    margin: 6px 0;
+  }
+}
+@media (max-width: 1040px) {
+  #task,
+  #station {
+    width: 254px;
+    left: 8px;
+  }
+  .switch {
+    font-size: 13px;
+  }
+  #graphs {
+    left: 273px;
+  }
+  #task {
+    max-height: 29%;
+    overflow: auto;
+  }
+  #inspector {
+    width: var(--side);
+  }
+  .openInspector #notations,
+  .openInspector #parcel {
+    white-space: normal;
+    max-width: 28%;
+  }
+  .callsign {
+    font-size: 15px;
+  }
+  .topstrip {
+    padding: 0 7px;
+  }
+  .topstrip select,
+  .transport {
+    padding: 5px 7px;
+  }
+}
+@media (max-width: 815px) {
+  .callsign,
+  #timecode,
+  #inspect span,
+  #inset,
+  #notations {
+    display: none;
+  }
+  .topstrip {
+    justify-content: center;
+  }
+  #readout {
+    width: 130px;
+    right: 6px;
+    padding: 6px;
+  }
+  #readout b {
+    font-size: 10px;
+  }
+  .openInspector #station {
+    display: none;
+  }
+  .openInspector #inspector {
+    width: 55%;
+  }
+  #graphs {
+    right: 5px;
+  }
+  #rigStats {
+    width: 189px;
+    right: 6px;
+  }
+  #rigStats strong {
+    font-size: 9px;
+  }
+  #task {
+    max-width: 48%;
+  }
+  .topstrip select {
+    width: 115px;
+  }
+}
+@media (max-width: 590px) {
+  .topstrip {
+    gap: 2px;
+  }
+  .topstrip select,
+  .topstrip .transport {
+    padding: 3px 5px;
+    min-width: 0 !important;
+    font-size: 13px;
+  }
+  #graphs {
+    bottom: 44px;
+    height: 90px;
+    left: 6px;
+  }
+  .v-flight:has(#graphs:not([hidden])) #station {
+    bottom: 138px;
+  }
+  #rigStats {
+    max-height: 32%;
+    width: 174px;
+  }
+  #alarm {
+    top: 42%;
+    font-size: 10px;
+  }
+  #inspector {
+    width: 85% !important;
+  }
+  #readout {
+    max-height: 36%;
+    overflow: auto;
+    pointer-events: auto;
+  }
+  #station {
+    bottom: 47px;
+    padding: 7px;
+  }
+  #task {
+    padding: 8px;
+  }
+  .topstrip select {
+    width: 80px;
+  }
+  #parcel {
+    left: 50% !important;
+    bottom: 40px;
+    margin: 0 !important;
+    max-width: 94% !important;
+    z-index: 5;
+  }
+}
+
+.v-flight.rig #alarm {
+  top: 61px;
+}
+#notations.heatbar {
+  border-top: 5px solid;
+  border-image: linear-gradient(90deg, #456aff, #31eaff, #89f598, #ffd238, #ff622c, #e6225d, #fff5f3) 1;
+}
+@media (max-width: 1100px) {
+  .v-flight.rig #alarm {
+    left: 50%;
+    top: 90px;
+  }
+  .v-flight.rig #inset {
+    max-width: 200px;
+  }
+  .v-flight.rig #rigStats {
+    top: 55px;
+  }
+}
+@media (max-width: 810px) {
+  .v-flight.rig #inset {
+    display: flex;
+    max-width: 110px;
+    top: 56px;
+    left: 5px;
+  }
+  .v-flight.rig #inset .glass:not(:first-child) {
+    display: none;
+  }
+  .v-flight.rig #alarm {
+    left: 16px;
+    transform: none;
+    top: 98px;
+    max-width: 42%;
+    white-space: normal;
+  }
+  .v-flight.rig.openInspector #inset {
+    display: none;
+  }
+}

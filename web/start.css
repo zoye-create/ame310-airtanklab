@@ -1,0 +1,94 @@
+/* Rolling-start signal. The lamps and animation clock advance only in play. */
+.vf.sr .srTree {
+  --kick:1;
+  --lamp:#ff5637;
+  --arc:#ff785e;
+  --gap:clamp(6px,.85vw,13px);
+  position:absolute;
+  pointer-events:none;
+  left:50%;top:20%;
+  z-index:3;
+  display:grid;
+  grid-template-columns:1fr;
+  justify-items:center;
+  gap:calc(.8 * var(--gap));
+  transform:translateX(-50%);
+  width:clamp(142px,min(20vw,35vh),278px);
+  font-family:var(--vf-font);
+  filter:drop-shadow(0 6px 16px #050913a8);
+}
+.vf.sr .srTree[hidden],
+.vf.sr[hidden] {display:none}
+.srTree .srLamps {
+  display:flex;
+  gap:var(--gap);
+  padding:calc(var(--gap) * .69) calc(var(--gap) * 1.4);
+  justify-content:center;
+  background:linear-gradient(156deg,#263641f7 0%,#0a131bf7 51%,#18222df7);
+  border-top:1px solid #afd6ef87;
+  border-bottom:1px solid #7091a081;
+  clip-path:polygon(0 0,100% 0,92% 100%,8% 100%);
+}
+.srTree .srLamps i {
+  width:clamp(21px,min(3.4vw,6.4vh),50px);
+  aspect-ratio:1.26;
+  display:block;
+  border:2px solid #010a11;
+  border-radius:13%;
+  background:radial-gradient(#3a444c 22%,transparent 32%) 0 0/4px 4px,#172127;
+  box-shadow:0 1px 0 #8795a24f;
+}
+.srTree .srLamps i:first-child,
+.srTree:not([data-count="3"]) .srLamps i:nth-child(2),
+.srTree:is([data-count="go"],[data-count="1"]) .srLamps i:last-child{
+  background:radial-gradient(#fff9d9c9 22%,transparent 32%) 0 0/4px 4px,
+      linear-gradient(#fff4d477,var(--lamp) 78%),var(--lamp);
+  box-shadow:0 0 7px -2px var(--lamp),0 0 21px -4px var(--lamp);
+}
+.srTree .srBeat {width:100%;display:flex;align-items:center;justify-content:center;gap:8%}
+.srTree .srBeat i {width:23%;height:5px;background:linear-gradient(to left,var(--arc),transparent);opacity:calc(.60 + var(--kick)*.40);transform:skew(-19deg)}
+.srTree .srBeat i:last-child {transform:scaleX(-1) skew(-19deg)}
+.srTree .srBeat b {
+  color:white;display:block;
+  letter-spacing:-.07em;
+  font:800 italic clamp(47px,min(8.2vw,13.6vh),130px)/.95 var(--vf-font);
+  text-shadow:0 3px 7px #071628d9,0 0 20px #0812208a;
+  transform:scale(calc(1 + var(--kick)*.12));
+}
+.vf.sr .srTree[data-count="go"] {
+  --lamp:#35e6bf;
+  --arc:#84fce0;
+}
+.srTree[data-count="go"] .srBeat b {
+  color:#86ffe6;
+  font-size:clamp(41px,min(6.6vw,12vh),102px);
+  text-shadow:0 2px 3px #083d35,0 6px 25px #000d20;
+}
+.vf.sr.srDamaged .vfDeck button {opacity:.48}
+.vf.sr.srDamaged .vfData:first-child .srGlass {pointer-events:none}
+.vf.sr.srDamaged .vfBar i {background:#ff784e!important}
+.vf.sr .vfData .srRisk {color:var(--caution)}
+@container(max-width:640px) {
+  .vf.sr .srTree {top:max(126px,26%);width:39%;gap:6px}
+  .vf.sr:has(.srGlass[aria-expanded=true]) .srTree {left:74%}
+  .srTree .srLamps {padding:5px 10px}
+  .srTree .srLamps i {width:clamp(20px,6vw,30px)}
+  .srTree .srBeat b {font-size:clamp(50px,min(15vw,11vh),76px)}
+  .srTree[data-count="go"] .srBeat b {font-size:clamp(35px,min(11vw,9vh),57px)}
+}
+@media(max-height:500px) {
+  .vf.sr .srTree {top:18%;width:23%;gap:5px}
+  .vf.sr .srTree .srLamps i {width:clamp(16px,3.2vw,24px)}
+  .vf.sr .srTree .srBeat b {font-size:min(9vw,12vh)}
+  .vf.sr .srTree .srBeat i {display:none}
+  @container(max-width:640px){
+    .vf.sr:has(.srGlass[aria-expanded]) .srTree {left:54%}
+  }
+  @container(max-width:470px){
+    .vf.sr:has(.srGlass[aria-expanded]) .srTree {left:74%}
+    .vf.sr:has(.srTree:not([hidden])) .vfGoal {visibility:hidden}
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .srTree .srBeat b {transform:none}
+}

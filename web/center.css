@@ -1,0 +1,699 @@
+/* VECTOR 05   /   product studio and mission directory */
+:root {
+  --aqua: #84efd9;
+  --grid: #cbffff0a;
+}
+#mast {
+  background: #090e12;
+  border-bottom: 1px solid #b1d7e22a;
+}
+#mast .brand b {
+  letter-spacing: -0.05em;
+  font-size: 17px;
+}
+#mast .brand .crest path:nth-child(2) {
+  fill: var(--aqua);
+}
+#mast nav button {
+  font: 500 13px var(--display);
+}
+#mast nav button.active {
+  color: #e1fbf5;
+  background: #141f24;
+}
+#mast nav button.active:after {
+  background: var(--aqua);
+}
+.hqPanel {
+  padding-block: clamp(18px, 3.8vh, 52px);
+  gap: 14px;
+}
+.hqFeatured button {
+  height: clamp(40px, 6.15vh, 76px);
+}
+.hqFeatured button span {
+  font: 12px var(--mono);
+  color: #566368;
+}
+.hqFeatured button svg,
+.vFamily svg {
+  height: 22px;
+  width: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hqFeatured button[aria-pressed="true"] {
+  background: #d0eee7;
+  box-shadow: inset 3px 0 #15786f;
+  color: #0a3838;
+}
+.hqView {
+  background: #0b1015;
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  padding: clamp(22px, 4.2vh, 48px) 4.4%;
+  gap: 0;
+}
+.vBackdrop {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, transparent 53%, #090f15ba 72%, #090e13 95%),
+    radial-gradient(ellipse at 64% 50%, #486472 0%, #243640 37%, #0a1117 87%);
+  z-index: -3;
+}
+.vBackdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 50% 50%/54px 54px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 50% 50%/54px 54px;
+  mask-image: linear-gradient(transparent, #111 20%, #111 55%, transparent 65%);
+}
+.vDeck {
+  position: absolute;
+  height: 26%;
+  width: 100%;
+  left: 0;
+  top: 52%;
+  background:
+    linear-gradient(to bottom, #4d656e90, transparent 61%),
+    repeating-linear-gradient(178deg, #bbf3ff08 0 1px, transparent 1px 16px);
+  z-index: -2;
+  mask-image: linear-gradient(transparent, #000 15%, #000 28%, transparent);
+}
+.vDeck::before {
+  content: "";
+  position: absolute;
+  width: 180%;
+  height: 400px;
+  top: -25%;
+  left: -40%;
+  transform: perspective(195px) rotateX(70deg);
+  transform-origin: top;
+  background:
+    repeating-linear-gradient(90deg, #a6edf620 0 1px, transparent 1px 83px),
+    repeating-linear-gradient(#a6edf621 0 1px, transparent 1px 83px);
+}
+.vHero {
+  position: absolute;
+  inset: 12% 0 auto;
+  text-align: center;
+  font: 900 23cqw/0.84 var(--display);
+  letter-spacing: -0.08em;
+  color: #c3efff0d;
+  z-index: -2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.vVisual {
+  position: relative;
+  min-height: 0;
+  margin: 0 -2%;
+  display: grid;
+  place-items: center;
+}
+.vVisual canvas,
+.vProduct {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vFeature,
+.vAdvance,
+.vChoose,
+.vOther,
+.vCounter,
+.vFeature span {
+  display: flex;
+  align-items: center;
+}
+.vFeature,
+.vAdvance {
+  justify-content: space-between;
+}
+.vFeature span {
+  gap: 11px;
+  color: #ecffff;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  font: 12px var(--mono);
+}
+.vFeature span i {
+  height: 7px;
+  width: 7px;
+  display: inline-block;
+  background: var(--aqua);
+  box-shadow: 0 0 11px #73ffe9b3;
+}
+.vChoose {
+  padding: 3px;
+  border: 1px solid #e0ffff3d;
+  background: #0b1118da;
+}
+.vChoose button,
+.op .vChoose button {
+  font: 600 13px/1 var(--display);
+  height: 32px;
+  padding: 0 15px;
+  color: #c2d3da;
+  border: none;
+  justify-content: center;
+  letter-spacing: normal;
+}
+.vChoose button:hover {
+  color: #fff;
+  background: #33464f;
+}
+.vChoose button[aria-pressed="true"],
+.op .vChoose button[aria-pressed="true"] {
+  background: #e4f6f1;
+  color: #0d2223;
+  border: none;
+}
+.vProduct {
+  background: center center/contain no-repeat;
+  filter: drop-shadow(0 26px 20px #0006);
+  animation: vReveal 0.36s ease-out;
+}
+@keyframes vReveal {
+  from {
+    opacity: 0.4;
+    transform: translateX(13px);
+  }
+}
+.vVisual:has(.vProduct)::before {
+  content: "";
+  position: absolute;
+  bottom: 0%;
+  width: 85%;
+  height: 19%;
+  background: radial-gradient(ellipse, #000b 5%, transparent 69%);
+  transform: rotate(-6deg);
+  pointer-events: none;
+}
+.vVisual .sample13 {
+  background-image: url(showroom/13.webp);
+  transform: translate(4%, -3%) scale(1.14);
+}
+.sample10 {
+  background-image: url(showroom/10.webp);
+}
+.sample14 {
+  background-image: url(showroom/14.webp);
+}
+.sample15 {
+  background-image: url(showroom/15.webp);
+}
+.sample6 {
+  background-image: url(showroom/6.webp);
+}
+.sample7 {
+  background-image: url(showroom/7.webp);
+}
+.hqView.isCut .vHero,
+.hqView.isCut .vDeck {
+  display: none;
+}
+.hqView.isCut .vBackdrop {
+  background: radial-gradient(ellipse at center, #1c3340, #0a1219 87%);
+}
+.hqView.isCut .vVisual {
+  margin: 1% 0;
+}
+.vAdvance {
+  border-bottom: 1px solid #def3ff42;
+  padding: 8px 0 14px;
+  min-height: 54px;
+}
+.vCounter {
+  gap: 0;
+  font: 13px var(--mono);
+}
+.vCounter span {
+  margin-right: 17px;
+}
+.vCounter em {
+  font-style: normal;
+  color: #93a7ad;
+}
+.vCounter button {
+  width: clamp(27px, 4vw, 62px);
+  padding: 11px 3px;
+}
+.vCounter i {
+  width: 100%;
+  height: 3px;
+  background: #506571;
+}
+.vCounter button[aria-pressed="true"] i {
+  background: var(--aqua);
+}
+.vCounter button:hover i {
+  background: #fff;
+}
+.vOther {
+  gap: 6px;
+}
+.vOther button {
+  height: 36px;
+  width: 44px;
+  justify-content: center;
+  border: 1px solid #ffffff47;
+}
+.vOther button:hover {
+  background: #314048;
+}
+.vOther button:first-child svg {
+  transform: rotate(180deg);
+}
+.hqView .hqInfo {
+  position: relative;
+  inset: auto;
+  align-items: center;
+  padding-top: clamp(14px, 2.8vh, 38px);
+}
+.hqView .hqInfo small {
+  color: var(--aqua);
+}
+.hqInfo button {
+  background: #a1f4e2;
+  min-width: 166px;
+  justify-content: space-between;
+}
+.hqInfo button:hover {
+  background: #fff;
+}
+.hqInfo p {
+  max-width: 55ch;
+}
+.hqView .hqInfo h2 {
+  margin: 8px 0 9px;
+}
+.board .opBoard {
+  grid-template-columns: clamp(258px, 21vw, 338px) minmax(0, 1fr) minmax(333px, 28vw);
+}
+.board .opRail {
+  display: flex;
+  flex-direction: column;
+  padding: var(--pad) 0 0;
+  background: #0c1217;
+  overflow: hidden;
+}
+.board .opRail .opRow {
+  margin: 0 22px 20px;
+}
+.board .vChoose {
+  margin: 0 19px 16px;
+  flex-shrink: 0;
+}
+.board .vChoose button {
+  flex: 1;
+  padding: 0 5px;
+}
+.vFolders {
+  overflow: auto;
+  padding: 0 17px 25px;
+  scrollbar-width: thin;
+  scrollbar-color: #39464e transparent;
+}
+.board button.vFamily {
+  height: clamp(48px, 6.8vh, 71px);
+  padding: 0 7px;
+  gap: 10px;
+  justify-content: flex-start;
+  color: #e9ecee;
+  border-top: 1px solid #a7b9bc29;
+  border-bottom: 0;
+}
+.board .vFamily svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.board .vFamily em {
+  font: 16px var(--mono);
+  color: #adbec2;
+}
+.board .vFamily small {
+  margin-left: auto;
+}
+.board .vFamily b {
+  font: 600 clamp(13px, 1.03vw, 17px) var(--display);
+  text-align: left;
+  letter-spacing: -0.01em;
+}
+.board .vFamily[aria-expanded="true"] {
+  color: var(--aqua);
+}
+.vCases {
+  padding-bottom: 12px;
+}
+.board .vCases button {
+  padding: 0 12px;
+  gap: 10px;
+  justify-content: flex-start;
+  font-size: 14px;
+  min-height: 39px;
+  height: 5vh;
+  border: 0;
+}
+.board .vCases i {
+  font: 11px var(--mono);
+  opacity: 0.75;
+}
+.board .vCases button small {
+  margin-left: auto;
+  color: var(--aqua);
+}
+.board .vCases button.active {
+  background: #d5f4ec;
+  border: 0;
+  color: #082225;
+}
+.board .vCases button.active small {
+  color: #126454;
+}
+.op .opRule .classEntry {
+  color: var(--mint);
+  font-size: 13px;
+  padding: 12px 0 0;
+  border: none;
+  border-top: 1px solid #addbd738;
+  text-align: left;
+  justify-content: flex-start;
+}
+.op .opRule .classEntry:hover {
+  background: none;
+  color: white;
+}
+.op .learnBtn {
+  color: var(--mint);
+}
+.board .opPreview .opFigure {
+  max-width: min(1120px, calc(100% + 1vw), calc((100vh - 344px) * 1.93));
+}
+.op .opPaper {
+  scrollbar-width: thin;
+}
+.board .opPaper {
+  gap: clamp(12px, 1.88vh, 24px);
+}
+@media (max-height: 780px) {
+  .board .opPaper {
+    gap: 12px;
+    padding: 21px;
+  }
+  .board .opRule {
+    padding: 14px;
+  }
+  .board .opRail .opRow {
+    margin-bottom: 14px;
+  }
+  .board .opPreview .opFigure {
+    max-width: min(100%, calc((100vh - 306px) * 1.9));
+  }
+  .vAdvance {
+    padding: 4px 0 10px;
+  }
+  .hqPanel {
+    padding-block: 19px;
+    gap: 10px;
+  }
+  .hqFeatured button {
+    height: clamp(36px, 6.1vh, 55px);
+  }
+}
+@media (max-width: 1120px) {
+  .board .opBoard {
+    grid-template-columns: 241px minmax(0, 1fr) 302px;
+  }
+  .board .opPreview,
+  .board .opPaper {
+    padding: 19px;
+  }
+  .hqView .hqInfo {
+    flex-direction: column;
+    align-items: start;
+  }
+  .hqInfo button {
+    min-width: 160px;
+  }
+  .vFeature span {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .vFeature button {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 900px) {
+  .board .opBoard {
+    display: flex;
+  }
+  .board .opRail {
+    padding: 13px 17px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+  }
+  .board .opRail .opRow {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+    justify-content: flex-start;
+  }
+  .board .opRail .vChoose {
+    margin: 0;
+  }
+  .board .opRail button {
+    width: auto;
+  }
+  .board .vChoose button {
+    padding: 0 9px;
+  }
+  .board .vFolders {
+    grid-column: 1/-1;
+    max-height: 196px;
+    padding: 0 0 8px;
+  }
+  .board .vFamily {
+    width: 100% !important;
+  }
+  .board .vFamily small {
+    display: inline;
+  }
+  .board .vCases button {
+    display: inline-flex;
+  }
+  .board .vCases {
+    display: flex;
+    flex-wrap: wrap;
+    padding-bottom: 5px;
+  }
+  .board .opPreview .opFigure {
+    max-width: 665px;
+  }
+  .vFeature {
+    gap: 8px;
+  }
+  .vFeature span {
+    max-width: 125px;
+  }
+}
+@media (max-width: 740px) {
+  .hqView {
+    height: 510px;
+    min-height: 500px;
+    order: -1;
+    padding: 18px;
+  }
+  .hqView .hqInfo {
+    gap: 8px;
+    padding-top: 12px;
+  }
+  .hqView .hqInfo h2 {
+    font-size: 33px;
+  }
+  .vAdvance {
+    padding-block: 3px;
+    min-height: 42px;
+  }
+  .vCounter button {
+    width: 26px;
+  }
+  .vOther button {
+    width: 34px;
+    height: 31px;
+  }
+  .hqPanel {
+    gap: 12px;
+  }
+  .hqTitle {
+    display: none;
+  }
+  .hqMark {
+    border-top: none;
+  }
+  .hqFeatured button {
+    height: 45px;
+  }
+  .opBar {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .op .opBar button {
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+  .board .opRail .opRow h2 {
+    font-size: 20px;
+  }
+  .board .opRail .opRow span {
+    font-size: 10px;
+  }
+  .board .opRail .vChoose button {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vProduct {
+    animation: none;
+  }
+}
+
+/* Front end */
+.v6Hub .hqPanel {gap:clamp(12px,3.2vh,38px);justify-content:center;padding-block:clamp(22px,6vh,76px)}
+.v6Hub .hqTitle h1 {font-size:clamp(67px,6.1vw,106px);font-weight:850;line-height:.92;letter-spacing:-.085em;transform:skewX(-7deg); margin:0; color:#0a1115}
+.v6Hub .hqTitle {margin-bottom:1vh}
+.v6Hub .hqExtra{margin-top:auto}
+.v6Hub .hqFeatured button {height:clamp(44px,7.15vh,90px)}
+.v6Hub .hqFeatured b {font-size:clamp(16px,1.25vw,23px);font-weight:590}
+.v6Hub .hqFeatured button[aria-pressed=true]{box-shadow:inset 4px 0 #008377}
+.v6Hub .hqAll button{display:flex;gap:12px;min-height:54px}
+.v6Hub .hqAll small{margin-left:auto;color:#b7d3d3;font-size:13px}
+.v6Hub .vFeature {position:relative;z-index:4;pointer-events:none}
+.vFeature .vChoose,.rotateModel {pointer-events:auto}
+.vFeature .vChoose {margin-left:auto}
+.vFeature button.rotateModel{gap:8px;color:#d9e9e9;padding:10px 7px 10px 0}
+.rotateModel:not([hidden]) {display:flex;align-items:center}
+.rotateModel svg{stroke:currentColor;stroke-width:1.5;fill:none;width:22px;height:22px}
+.rotateModel span,.vFeature .component {font:500 14px var(--display);letter-spacing:0;text-transform:none}
+.rotateModel:hover span,.rotateModel:hover svg{color:var(--aqua)}
+.v6Hub [hidden],.vFind [hidden]{display:none!important}
+.vProduct.canSpin {touch-action:pan-y;cursor:grab;user-select:none}
+.vProduct.canSpin:active {cursor:grabbing}
+.vVisual .vProduct.turned {background-image:none}
+.vProduct canvas {inset:0;pointer-events:none}
+.v6Hub .vAdvance {position:relative;z-index:2}
+.vOther button{width:52px;height:42px}
+.vCounter button{height:42px}
+.vCounter button i{height:4px}
+.vOther button:active,.vFeature button:active{transform:scale(.96)}
+.v6Hub .vActions {display:flex;align-items:stretch;flex-direction:column;gap:5px}
+.v6Hub .vActions button{width:100%; min-width:clamp(175px,14vw,234px); font-size:16px; font-weight:620}
+.v6Hub .vActions .vPlay {height:54px}
+.v6Hub .vActions .vBrief {background:transparent;color:#ccdadf;font-size:14px;justify-content:center;font-weight:480;height:33px}
+.v6Hub .vActions .vBrief:hover {background:#19272f;color:white}
+.v6Hub .vActions,.v6Hub .hqExtra button{flex-shrink:0}
+.v6Hub .hqInfo{gap:20px}
+.v6Hub .hqInfo h2{margin-top:0;font-size:clamp(42px,4.7vw,94px)}
+.v6Hub .hqInfo p{color:#c2d1d9}
+.v6Hub .hqInfo button:active,.v6Hub .hqAll button:active{transform:translateY(2px)}
+.v6Hub .hqView:has(.vVisual .turned) .vHero{color:#c3efff08}
+#mast .brand{min-height:34px}
+body[data-page=home] #mast .brand b{display:none}
+#mast .brand .crest {width:35px}
+#mast nav button {font-size:14px}
+#mast .brand,#mast .tool{display:flex;align-items:center}
+.vFind .overline {font:700 26px var(--display);text-transform:none;letter-spacing:-.04em}
+#sheet .vFind .cmd h4{font:600 15px var(--display);color:#a9c2c8;letter-spacing:0;text-transform:none}
+#sheet .vFind {background:#10191f;border:1px solid #536466}
+#sheet .vFind #findpage {background:#192a32;border:1px solid #6a8a92;color:#efffff;font-size:17px;min-height:49px}
+.vFind #found{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;max-height:47vh;overflow:auto}
+.vFind #found button,.vFind .row .glass{font:500 15px var(--display);letter-spacing:0;text-transform:none;text-align:left;justify-content:flex-start;gap:12px}
+.vFind #found button>svg,.vFind .row button>svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5}
+.vFind #found button>svg:last-child{margin-left:auto}
+.vFind #found button:focus,.vFind #found button:hover,.vFind .cmd button:hover{background:#aeefe4;color:#081318}
+#mast button:focus-visible,.hq button:focus-visible,.opRail button:focus-visible,.vFind :focus-visible{outline:2px solid #97ffeb;outline-offset:-3px}
+.hqPanel button:focus-visible,.vCases .active:focus-visible,.v6Hub .vPlay:focus-visible,.vChoose [aria-pressed=true]:focus-visible{outline:3px solid #08675d;outline-offset:-4px}
+.hqPanel .hqAll button:focus-visible{outline-color:#8df9e7}
+.vCase button span{font-weight:520}
+.board .vCases button {padding-inline:15px}
+.board .vCases button small {font:500 12px var(--display);text-transform:none;letter-spacing:0}
+.board .opPreview h1 {margin-top:0}
+.board .opPaper h2 {letter-spacing:-.035em}
+.board .opPlan b {width:25px;height:25px;display:grid;place-items:center;line-height:1;background:#dae4df;color:#123f38;font-size:13px}
+.board .opPlan {grid-template-columns:25px 1fr;align-items:baseline}
+.board .opBottom span {font:500 14px var(--display);color:#aabdc6;letter-spacing:0;text-transform:none}
+.trialLog .opRail em {display:block;opacity:.75;margin-top:4px;font:11px var(--mono)}
+.trialLog .opRail [data-recent]{height:auto;min-height:55px}
+.trialLog .opRail [data-recent] span{text-align:left}
+.trialLog .vChanged td:nth-child(2){color:#aff9df;background:#1a3938}
+.trialLog .vOutcome{font-size:14px;color:#9de9d9}
+@media(max-width:1120px){
+ .v6Hub .vActions{flex-direction:row;align-items:center;gap:12px}
+ .v6Hub .vActions button{min-width:0;width:auto;font-size:15px}
+ .v6Hub .vActions .vPlay{height:45px;min-width:147px;gap:12px}
+ .v6Hub .hqInfo{gap:14px}
+ .v6Hub .hqInfo h2{font-size:38px}
+}
+@media(max-height:720px) and (min-width:741px){
+ .v6Hub .hqPanel{gap:14px;padding-block:22px}
+ .v6Hub .hqTitle{margin-bottom:5px}
+ .v6Hub .hqTitle h1{font-size:59px}
+ .v6Hub .hqFeatured button{height:clamp(38px,6.9vh,52px)}
+ .v6Hub .hqInfo{gap:12px;padding-top:14px}
+ .v6Hub .hqInfo h2{font-size:36px;margin-bottom:5px}
+}
+@media(max-width:740px){
+ .v6Hub .hqPanel{padding:14px 20px 20px;gap:15px}
+ .v6Hub .hqView{height:clamp(458px,64svh,610px);min-height:455px;flex-shrink:0}
+ .v6Hub .vActions{gap:7px}
+ .v6Hub .vActions .vBrief{padding-inline:7px}
+ .v6Hub .vActions .vPlay{min-width:0;padding-inline:13px;font-size:14px}
+ .v6Hub .hqInfo{gap:12px}
+ .v6Hub .vOther button{width:40px;height:38px}
+ .v6Hub .vFeature .component{font-size:12px}
+ .v6Hub .hqFeatured button{height:46px}
+ #mast .brand b,body[data-page=home] #mast .brand b{display:block}
+ .vFind #found{grid-template-columns:1fr}
+ .v6Hub .hqInfo h2{font-size:31px}
+}
+@media (prefers-reduced-motion:no-preference){
+ .hqFeatured button,.vActions button,.vOther button, .vFeature button{transition:color .14s,background .14s,transform .15s,padding .15s}
+ .hqInfo h2,.hqInfo p{animation:vReveal .25s ease-out}
+}
+
+.vVisual .canSpin { pointer-events:auto; }
+@media(max-height:535px) and (min-width:570px){
+ body[data-page=home] #mast {height:43px}
+ body[data-page=home] #surface.v-home{height:calc(100dvh - 43px); top:43px}
+ .v6Hub.hq{display:grid;grid-template-columns:minmax(204px,29%) minmax(0,1fr);height:100%;min-height:300px}
+ .v6Hub .hqView {height:auto;min-height:0;order:0;padding:9px 15px 12px;overflow:hidden}
+ .v6Hub .hqTitle,.v6Hub .hqExtra {display:none}
+ .v6Hub .hqPanel{gap:8px;padding:10px 13px;justify-content:flex-start}
+ .v6Hub .hqAll button {font-size:14px;min-height:36px;height:39px;padding:0 10px;gap:5px}
+ .v6Hub .hqAll small {font-size:10px}
+ .v6Hub .hqFeatured button{height:clamp(34px,10.5vh,50px);gap:8px;padding-inline:4px}
+ .v6Hub .hqFeatured b{font-size:13px}
+ .v6Hub .hqFeatured button span {font-size:10px}
+ .v6Hub .hqFeatured button svg{width:19px}
+ .v6Hub .hqView .hqInfo{flex-direction:row;align-items:center;gap:10px;padding-top:6px}
+ .v6Hub .hqInfo h2{font-size:23px;margin-bottom:4px}
+ .v6Hub .hqInfo p{font-size:12px;line-height:1.3}
+ .v6Hub .vActions{flex-direction:column;gap:2px}
+ .v6Hub .vActions .vPlay,.v6Hub .vActions .vBrief{height:31px;min-width:109px;gap:4px;font-size:12px;padding:0 7px}
+ .v6Hub .vActions .glyph{width:14px}
+ .v6Hub .vOther button{height:30px;width:39px}
+ .v6Hub .vAdvance{min-height:30px;padding:0 0 4px}
+ .v6Hub .vCounter button{height:31px}
+ .v6Hub .vFeature button{height:27px;font-size:12px}
+}

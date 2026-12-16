@@ -1,22 +1,97 @@
 <!doctype html>
 <html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Air Tank Lab</title>
-    <link rel="stylesheet" href="lab.css">
-</head>
-<body>
-    <header><div class="brand"><span class="mark">≋</span><b>Air Tank Lab</b></div></header>
-    <!-- fill in the tabs and the current screen with javascript -->
-    <nav aria-label="Lab sections"></nav>
-    <main id="view"></main>
-    <div id="alert" role="alert" hidden></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VECTOR</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="lab.css" />
+    <link rel="stylesheet" href="analysis.css" />
+    <link rel="stylesheet" href="assembly.css" />
+    <link rel="stylesheet" href="flight.css" />
+    <link rel="stylesheet" href="deck.css" />
+    <link rel="stylesheet" href="operations.css" />
+    <link rel="stylesheet" href="fit.css" />
+    <link rel="stylesheet" href="research.css" />
+    <link rel="stylesheet" href="center.css" />
+    <link rel="stylesheet" href="tuning.css" />
+    <link rel="stylesheet" href="course.css" />
+    <link rel="stylesheet" href="fleet.css" />
+    <link rel="stylesheet" href="preferences.css" />
+    <link rel="stylesheet" href="dock.css" />
+    <link rel="stylesheet" href="dispatch.css" />
+    <link rel="stylesheet" href="start.css" />
+    <link rel="stylesheet" href="missionstudies.css" />
+    <link rel="stylesheet" href="vector8.css" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="world"></canvas><canvas id="lite"></canvas><canvas id="overlay"></canvas>
+    </div>
+    <header id="mast"></header>
+    <main id="surface"></main>
+    <div id="sheet"></div>
+    <div id="toast" role="status"></div>
+    <div id="boot">VECTOR</div>
+    <script src="vendor/three.min.js"></script>
+    <script src="finishes.js"></script>
+    <script src="thermo.js"></script>
+    <script src="evidence.js"></script>
+    <script src="flight.js"></script>
 
-    <!-- load the drawings first since the tabs use them -->
-    <script src="diagram.js"></script>
-    <script src="assembly.js"></script>
-    <script src="streamlit.js"></script>
+    <script src="aircraft.js"></script>
+    <script src="world.js"></script>
     <script src="lab.js"></script>
-</body>
+    <script src="analysis.js"></script>
+    <script src="sound.js"></script>
+
+    <script src="handling.js"></script>
+    <script src="rigart.js"></script>
+    <script src="visual.js"></script>
+    <script src="instruments.js"></script>
+
+    <script src="equations.js"></script>
+    <script src="warnings.js"></script>
+    <script>
+      globalThis.ExamCases = [];
+    </script>
+    <script src="pistons.js"></script>
+    <script src="steam.js"></script>
+    <script src="tanks.js"></script>
+    <script src="aero.js"></script>
+    <script src="vessels.js"></script>
+    <script src="rankine.js"></script>
+    <script src="plant.js"></script>
+    <script src="duct.js"></script>
+    <script src="motor.js"></script>
+    <script src="car.js"></script>
+    <script src="street.js"></script>
+    <script src="chase.js"></script>
+    <script src="skyport.js"></script>
+    <script src="flyoff.js"></script>
+    <script src="ghost.js"></script>
+    <script src="runout.js"></script>
+    <script src="timeslip.js"></script>
+    <script src="sprint.js"></script>
+    <script src="moon.js"></script>
+    <script src="lander.js"></script>
+    <script src="marina.js"></script>
+    <script src="boat.js"></script>
+    <script src="airflow.js"></script>
+    <script src="steamflow.js"></script>
+    <script src="flow.js"></script>
+    <script src="fit.js"></script>
+    <script src="dock.js"></script>
+    <script src="dispatch.js"></script>
+    <script src="calibrate.js"></script>
+    <script src="station.js"></script>
+    <script src="operations.js"></script>
+    <script src="course.js"></script>
+    <script src="preferences.js"></script>
+    <script src="studio.js"></script>
+    <script src="center.js"></script>
+    <script src="missionstudies.js"></script>
+    <script src="checks.js"></script>
+    <script src="main.js"></script>
+  </body>
 </html>
